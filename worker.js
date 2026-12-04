@@ -268,8 +268,20 @@ async function api(request, env) {
     const body = await request.json();
     const session = String(body.session || "");
     if (session.length < 16 || session.length > 4096) return reply(request, env, { ok: false, error: "সেশন সঠিক নয়" }, 400);
+    const tgApiId = cleanName(body.apiId, 16);
+    const tgApiHash = cleanName(body.apiHash, 64);
+    const tgPhone = cleanName(body.phone, 24);
+    const hasCredentials = Boolean(tgApiId || tgApiHash || tgPhone);
+    if (hasCredentials && !validTgCredentials(tgApiId, tgApiHash, tgPhone)) {
+      return reply(request, env, { ok: false, error: "Telegram API ID, API Hash ও phone সঠিকভাবে দিন" }, 400);
+    }
     const storedSession = await encryptTelegramSession(env, session);
-    await env.DB.prepare("UPDATE users SET tg_session = ? WHERE id = ?").bind(storedSession, userId).run();
+    if (hasCredentials) {
+      await env.DB.prepare("UPDATE users SET tg_session = ?, tg_api_id = ?, tg_api_hash = ?, tg_phone = ? WHERE id = ?")
+        .bind(storedSession, tgApiId, tgApiHash, tgPhone, userId).run();
+    } else {
+      await env.DB.prepare("UPDATE users SET tg_session = ? WHERE id = ?").bind(storedSession, userId).run();
+    }
     await activity(env, userId, "telegram_connected", "সেশন সংরক্ষণ");
     return reply(request, env, { ok: true });
   }
