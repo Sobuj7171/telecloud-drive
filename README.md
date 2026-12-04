@@ -1,57 +1,96 @@
 # TeleCloud Drive
 
-Secure Bengali-first Telegram Saved Messages cloud drive for web, Android, and Windows.
+TeleCloud হলো Bengali-first, responsive cloud-drive অ্যাপ। ফাইল ব্যবহারকারীর নিজের **Telegram Saved Messages**-এ যায়; Cloudflare D1-তে শুধু অ্যাকাউন্ট, সেশন, ফোল্ডার/অ্যালবাম ও ফাইলের metadata থাকে—মূল ফাইল থাকে না।
 
-Full setup, deployment, Android, Windows, Telegram, and GitHub Actions instructions are included in this document.
+## যা আছে
 
-## Features
+- User ID + password দিয়ে customer login
+- Admin panel থেকে customer তৈরি, suspend ও reactivate
+- অ্যাপের ভেতরেই Telegram API credentials, phone, OTP ও optional 2FA login
+- Saved Messages-এ upload, download ও delete
+- Folder, gallery, album, search, grid/list view ও activity history
+- PIN-সুরক্ষিত Private Vault; upload-এর আগে AES-256-GCM encryption
+- অ্যাপ খোলা থাকলে নির্বাচিত folder ৩০ সেকেন্ড অন্তর auto-backup scan
+- Cloudflare Worker + D1 backend এবং PWA
+- Capacitor Android ও Electron Windows packaging
+- GitHub Actions-এ Cloudflare deployment, APK এবং Windows build workflow
 
-- User ID + password login and Admin-managed customer access
-- In-app Telegram API credentials, OTP, and optional 2FA
-- Upload, download, and delete in Telegram Saved Messages
-- Folders, gallery, albums, activity, and encrypted Private Vault
-- Folder scanning every 30 seconds while the app is open
-- Cloudflare Worker + D1, PWA, Capacitor Android, Electron Windows
+## গুরুত্বপূর্ণ সীমাবদ্ধতা
 
-Cloudflare stores account/session and file metadata only—not original file content.
+- Browser বা অ্যাপ বন্ধ থাকলে continuous background folder backup হয় না। Android/iOS-এর native background-service এই সংস্করণে নেই।
+- Telegram-এর file size/rate limits প্রযোজ্য।
+- Telegram session ও API hash ব্যবহারকারীর device-এই থাকে; Cloudflare-এ পাঠানো হয় না।
+- APK workflow একটি **debug APK** তৈরি করে। Play Store-এর জন্য release signing আলাদাভাবে যুক্ত করতে হবে।
+- Windows artifacts unsigned; প্রথম চালানোর সময় SmartScreen সতর্কতা দেখাতে পারে।
 
 ## Local development
 
-Requires Node.js 24+.
+প্রয়োজন: Node.js 24+, npm এবং Cloudflare Wrangler।
 
 ```bash
 npm install --ignore-scripts
 cp .dev.vars.example .dev.vars
-# Set a long random ADMIN_PASSWORD in .dev.vars
+# .dev.vars-এ একটি লম্বা random ADMIN_PASSWORD দিন
 npm run db:local
 npm run dev
 ```
 
-The first login bootstraps the admin from `.dev.vars`. Use `npm run build` and `npm run lint` for release checks.
+Wrangler সাধারণত `http://localhost:3000`-এ অ্যাপ চালায়। প্রথম admin login-এর সময় `.dev.vars`-এর credentials দিয়ে bootstrap admin তৈরি হয়। Admin user ID কমপক্ষে ৩ অক্ষর এবং password কমপক্ষে ১২ অক্ষর হতে হবে।
 
-## Cloudflare setup
+Frontend-only UI কাজের জন্য `npm run dev:ui`; তবে login/API ব্যবহার করতে Worker চালু থাকতে হবে।
+
+```bash
+npm run build
+npm run lint
+```
+
+## Cloudflare production setup
+
+### 1. D1 database
+
+Cloudflare account-এ login করে:
 
 ```bash
 npx wrangler login
 npx wrangler d1 create telecloud_db
 ```
 
-Copy the returned database ID into `wrangler.toml`, then configure secrets:
+Command-এর output থেকে `database_id` কপি করে `wrangler.toml`-এর `REPLACE_WITH_YOUR_D1_DATABASE_ID` বদলান।
+
+### 2. Bootstrap admin secrets
 
 ```bash
 npx wrangler secret put ADMIN_LOGIN_ID
 npx wrangler secret put ADMIN_PASSWORD
+```
+
+`ADMIN_PASSWORD` কমপক্ষে ১২ অক্ষরের unique, random password ব্যবহার করুন। Secret বা password chat, source code, screenshot বা public issue-এ দেবেন না। Bootstrap admin একবার তৈরি হলে পরবর্তী deploy সেই password বদলায় না।
+
+### 3. Allowed origins ও deploy
+
+`wrangler.toml`-এর `APP_ORIGINS` production origin যুক্ত করে আপডেট করুন। Comma-separated list-এ trailing slash দেবেন না। Android WebView-এর `capacitor://localhost` ইতিমধ্যে আছে।
+
+```bash
 npm run db:init
 npm run deploy
 ```
 
-Add the production origin to `APP_ORIGINS` without a trailing slash. Never send passwords or API tokens in chat or commit them to source control. Changing bootstrap secrets does not change an already-created admin password.
+Deploy-এর পর Worker URL খুলে `/api/health` পরীক্ষা করুন। তারপর admin login করে Settings → Admin থেকে customer account তৈরি করুন।
 
-## Telegram
+## Telegram connection
 
-Each user opens Settings and enters their own API ID/API Hash from https://my.telegram.org, phone number, OTP, and optional 2FA password. Successful uploads go to Saved Messages (`me`). Credentials and Telegram sessions remain on the device. Test live OTP and file transfer before production release.
+প্রতিটি ব্যবহারকারী Settings থেকে:
+
+1. `https://my.telegram.org` → **API development tools** থেকে নিজের API ID ও API Hash নেবেন।
+2. TeleCloud-এ API ID, API Hash ও phone number দিয়ে OTP পাঠাবেন।
+3. Telegram-এ পাওয়া code এবং 2FA চালু থাকলে password দেবেন।
+4. সফল হলে upload সরাসরি Saved Messages (`me`)-এ হবে।
+
+এই সংযোগ Telegram bot token ব্যবহার করে না। API credentials ও OTP কাউকে পাঠাবেন না। Live OTP/file transfer release করার আগে নিজের Telegram account দিয়ে পরীক্ষা করুন।
 
 ## Android APK
+
+Production Worker URL জানা থাকলে:
 
 ```bash
 VITE_API_BASE_URL="https://YOUR-WORKER.example.workers.dev" npm run cap:add
@@ -60,36 +99,65 @@ cd android
 ./gradlew assembleDebug
 ```
 
-Output: `android/app/build/outputs/apk/debug/app-debug.apk`. Add release signing before Play Store distribution.
+APK: `android/app/build/outputs/apk/debug/app-debug.apk`
+
+Windows/macOS-এ প্রথম command-এর environment syntax আলাদা হতে পারে। Android Studio খুলে `npx cap open android`ও ব্যবহার করা যায়। Release APK/AAB তৈরির আগে signing config ও secure key storage যোগ করুন।
 
 ## Windows
 
-Set `desktop/app-config.json` to your deployed URL:
+`desktop/app-config.json`-এ deployed web app URL দিন:
 
 ```json
 {"url":"https://YOUR-WORKER.example.workers.dev"}
 ```
 
-On Windows, run `npm install --ignore-scripts` then `npm run build:desktop`. NSIS and portable EXE files are written to `release/`. Builds are unsigned and may trigger SmartScreen.
+তারপর Windows machine-এ:
+
+```bash
+npm install --ignore-scripts
+npm run build:desktop
+```
+
+`release/` folder-এ NSIS installer ও portable EXE তৈরি হবে। Remote URL থাকলে Windows app deployed UI ব্যবহার করে; না থাকলে bundled `dist` খোলে, যা cross-origin API-এর জন্য আলাদা CORS configuration চাইতে পারে।
+
+## Visual Studio Code deployment
+
+Windows PC-তে Visual Studio Code, Git ও Node.js দিয়ে step-by-step Cloudflare deploy করতে [DEPLOY.md](DEPLOY.md) দেখুন।
 
 ## GitHub Actions
 
-Run workflows manually from the Actions tab after setting:
+তিনটি workflow **Actions** tab থেকে manually চালানো যায়:
 
-| Workflow | Repository configuration | Output |
+| Workflow | প্রয়োজনীয় repository configuration | Output |
 |---|---|---|
-| Deploy to Cloudflare | Secret `CLOUDFLARE_API_TOKEN`; variables `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID` | Worker and assets |
-| Build Android APK | Variable `TELECLOUD_API_URL` | Debug APK artifact |
-| Build Windows app | Variable `TELECLOUD_APP_URL` | NSIS and portable EXE artifacts |
+| Deploy to Cloudflare | Secret: `CLOUDFLARE_API_TOKEN`; Variables: `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID` | Worker + assets deployment |
+| Build Android APK | Variable: `TELECLOUD_API_URL` | Debug APK artifact |
+| Build Windows app | Variable: `TELECLOUD_APP_URL` | NSIS + portable EXE artifacts |
 
-Set Wrangler admin secrets before deployment. Download builds from the workflow run's Artifacts section.
+Cloudflare token-এ Workers Scripts edit, D1 edit এবং Account Settings read-এর মতো প্রয়োজনীয় সীমিত permission দিন। Token repository secret-এ রাখুন, chat-এ নয়।
 
-## Security and limitations
+Deploy-এর আগে Wrangler secrets সেট করুন। Actions deploy workflow schema চালায় ও site deploy করে; এটি admin password সেট করে না। APK/Windows build-এর আগে Cloudflare deploy সম্পন্ন করে URL variables পূরণ করুন। Build শেষে **Actions → workflow run → Artifacts** থেকে ফাইল ডাউনলোড করুন।
 
-- Salted PBKDF2-SHA-256 password hashes; only SHA-256 hashes of random bearer tokens are stored.
-- Every protected API derives identity from the token and checks resource ownership.
-- Suspended users' existing sessions are rejected.
-- Vault files are encrypted with AES-256-GCM before upload; the PIN is not sent to Cloudflare.
-- Browser/app-closed background backup is not supported.
-- Telegram size/rate limits apply. This is not a Telegram bot integration.
-- Perform dependency review, independent security testing, Telegram live tests, and real-device tests before production.
+## API ও security model
+
+- Password: random salt সহ PBKDF2-SHA-256।
+- App bearer token: cryptographically random; D1-তে SHA-256 hash মাত্র।
+- প্রতিটি protected route token থেকে user নির্ধারণ করে; client-supplied user ID বিশ্বাস করে না।
+- Customer suspension-এর পর existing session-ও 401 পায়।
+- প্রতিটি file/folder/album operation ownership check করে।
+- Vault key device-এ PIN থেকে derive হয়; PIN বা plaintext key Cloudflare-এ যায় না।
+- Telegram session ও Vault PIN একই device-এর অন্য ব্যবহারকারী বা XSS থেকে সম্পূর্ণ নিরাপদ নয়—device security ও trusted deployment জরুরি।
+
+## Project structure
+
+```text
+src/                    React UI, Telegram client, Vault ও API client
+worker.js               Cloudflare Worker API + security headers
+schema.sql              D1 schema
+wrangler.toml           Worker/assets/D1 configuration
+capacitor.config.json   Android app configuration
+desktop/                Electron Windows shell
+.github/workflows/      Deployment এবং desktop/mobile builds
+```
+
+Production-এ যাওয়ার আগে dependency updates, independent security review, Telegram live test এবং real-device Android/Windows smoke test সম্পন্ন করুন।
