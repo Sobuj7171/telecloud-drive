@@ -158,3 +158,36 @@ npm run deploy
 - D1 error হলে database ID আবার মিলিয়ে দেখুন।
 - Telegram upload fail হলে আগে Settings-এ Saved Messages সংযোগ active আছে কি না যাচাই করুন।
 - API credentials, password, OTP বা token কারো সাথে share করবেন না।
+
+## v2.1 আপডেট — নতুন ফিচার (Login/Register/Forgot + Telegram session sync)
+
+এই ভার্সনে Login পেজে **User Create** ও **Forgot Password** যুক্ত হয়েছে এবং Telegram তথ্য একবার দিলেই সব ডিভাইসে থাকে। পুরনো database-এ নতুন column লাগবে, তাই update-এর সময় **migration চালানো বাধ্যতামূলক**:
+
+```powershell
+git pull
+npm install --ignore-scripts
+npx wrangler d1 execute telecloud_db --remote --file=./migration-v2.sql
+npm run deploy
+```
+
+⛔ `migration-v2.sql` শুধু **একবার** চালাবেন (পুরনো database-এ)। নতুন database হলে `schema.sql`-ই যথেষ্ট। Migration না চালিয়ে deploy করলে register/Telegram সংযোগে error আসবে।
+
+### ঐচ্ছিক কিন্তু সুপারিশকৃত: Telegram session encryption
+
+Telegram session সার্ভারে থাকায় সেটি AES-256-GCM দিয়ে এনক্রিপ্ট করে রাখতে একটি secret key সেট করুন:
+
+```powershell
+npx wrangler secret put TG_SESSION_KEY
+```
+
+Key হিসেবে **৩২ বাইটের random base64** দিন। PowerShell-এ এভাবে বানাতে পারেন:
+
+```powershell
+[Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 }))
+```
+
+আউটপুটটা কপি করে secret-এ বসান। Key না দিলেও সব চলবে (session plaintext-এ থাকবে); key পরে দিলে আগের session-ও কাজ করবে। Key হারালে সংরক্ষিত session আর খোলা যাবে না — তখন Settings থেকে Telegram আবার connect করতে হবে।
+
+### Forgot Password কীভাবে কাজ করে
+
+User Forgot Password চাপলে অনুরোধ Admin panel-এ যায়। Admin → Password reset requests থেকে নতুন temporary পাসওয়ার্ড সেট করে user-কে দেবেন।

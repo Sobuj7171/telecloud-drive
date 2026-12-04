@@ -5,7 +5,10 @@ TeleCloud হলো Bengali-first, responsive cloud-drive অ্যাপ। ফ
 ## যা আছে
 
 - User ID + password দিয়ে customer login
-- Admin panel থেকে customer তৈরি, suspend ও reactivate
+- Login পেজে নিজে account তৈরি (User Create) — Telegram API ID/Hash, phone ও OTP/2FA দিয়ে ভেরিফাই করে
+- Forgot Password — অনুরোধ Admin panel-এ যায়, Admin নতুন পাসওয়ার্ড সেট করে দেন
+- Telegram তথ্য ও session সার্ভারে সংরক্ষিত: নতুন ফোন/ডিভাইসে login করলেও আবার দিতে হয় না
+- Admin panel থেকে customer তৈরি, suspend, reactivate ও password reset
 - অ্যাপের ভেতরেই Telegram API credentials, phone, OTP ও optional 2FA login
 - Saved Messages-এ upload, download ও delete
 - Folder, gallery, album, search, grid/list view ও activity history
@@ -19,7 +22,7 @@ TeleCloud হলো Bengali-first, responsive cloud-drive অ্যাপ। ফ
 
 - Browser বা অ্যাপ বন্ধ থাকলে continuous background folder backup হয় না। Android/iOS-এর native background-service এই সংস্করণে নেই।
 - Telegram-এর file size/rate limits প্রযোজ্য।
-- Telegram session ও API hash ব্যবহারকারীর device-এই থাকে; Cloudflare-এ পাঠানো হয় না।
+- Telegram session সার্ভারে (D1) সংরক্ষিত থাকে যাতে সব ডিভাইসে কাজ করে। `TG_SESSION_KEY` secret (৩২ বাইটের base64) সেট করলে session AES-256-GCM দিয়ে এনক্রিপ্ট হয়ে থাকে; key না থাকলে plaintext থাকে। Key হারালে সংরক্ষিত session পুনরুদ্ধার যাবে না।
 - APK workflow একটি **debug APK** তৈরি করে। Play Store-এর জন্য release signing আলাদাভাবে যুক্ত করতে হবে।
 - Windows artifacts unsigned; প্রথম চালানোর সময় SmartScreen সতর্কতা দেখাতে পারে।
 
@@ -147,6 +150,7 @@ Deploy-এর আগে Wrangler secrets সেট করুন। Actions deplo
 - প্রতিটি file/folder/album operation ownership check করে।
 - Vault key device-এ PIN থেকে derive হয়; PIN বা plaintext key Cloudflare-এ যায় না।
 - Telegram session ও Vault PIN একই device-এর অন্য ব্যবহারকারী বা XSS থেকে সম্পূর্ণ নিরাপদ নয়—device security ও trusted deployment জরুরি।
+- Telegram session D1-এ থাকে; `TG_SESSION_KEY` দিলে AES-256-GCM এনক্রিপ্টেড। Worker/D1 access পেলে session পাওয়া যেতে পারে—secret ও token সুরক্ষিত রাখুন।
 
 ## Project structure
 
@@ -159,5 +163,7 @@ capacitor.config.json   Android app configuration
 desktop/                Electron Windows shell
 .github/workflows/      Deployment এবং desktop/mobile builds
 ```
+
+পুরনো database-এ v2.1-এ আপডেট করতে deploy-এর আগে `npx wrangler d1 execute telecloud_db --remote --file=./migration-v2.sql` একবার চালান।
 
 Production-এ যাওয়ার আগে dependency updates, independent security review, Telegram live test এবং real-device Android/Windows smoke test সম্পন্ন করুন।
