@@ -80,6 +80,41 @@ function maskPhone(phone) {
   return `${phone.slice(0, Math.min(4, phone.length))}****${digits.slice(-3)}`;
 }
 
+// Telegram session strings grant full Telegram account access. When the optional
+// TG_SESSION_KEY secret (base64, 32 bytes) is configured, sessions are encrypted
+// with AES-256-GCM before they are stored in D1. Rows written before the key was
+// configured remain readable, so enabling the key later is safe.
+async function telegramSessionKey(env) {
+  const raw = String(env.TG_SESSION_KEY || "").trim();
+  if (!raw) return null;
+  const bytes = base64ToBytes(raw);
+  if (bytes.length !== 32) throw new Error("TG_SESSION_KEY অবশ্যই ৩২ বাইটের base64 হতে হবে");
+  return crypto.subtle.importKey("raw", bytes, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+}
+
+async function encryptTelegramSession(env, session) {
+  if (!session) return session;
+  const key = await telegramSessionKey(env);
+  if (!key) return session;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(session));
+  return `v1:${bytesToBase64(iv)}:${bytesToBase64(new Uint8Array(data))}`;
+}
+
+async function decryptTelegramSession(env, stored) {
+  if (!stored || !stored.startsWith("v1:")) return stored || "";
+  const key = await telegramSessionKey(env);
+  if (!key) throw new Error("এনক্রিপ্ট করা সেশন পড়তে TG_SESSION_KEY secret প্রয়োজন");
+  const parts = stored.split(":");
+  if (parts.length !== 3) throw new Error("সংরক্ষিত সেশনের format সঠিক নয়");
+  const data = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: base64ToBytes(parts[1]) },
+    key,
+    base64ToBytes(parts[2]),
+  );
+  return new TextDecoder().decode(data);
+}
+
 async function createSession(env, userId) {
   const token = bytesToBase64(crypto.getRandomValues(new Uint8Array(32))).replaceAll("+", "-").replaceAll("/", "_");
   const tokenHash = await sha256(token);
@@ -166,12 +201,13 @@ async function api(request, env) {
     }
     const salt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16)));
     const passwordHash = await hashPassword(password, salt);
+    const storedSession = await encryptTelegramSession(env, tgSession);
     const id = crypto.randomUUID();
     try {
       await env.DB.prepare(
         `INSERT INTO users (id, login_id, display_name, password_hash, password_salt, role, tg_api_id, tg_api_hash, tg_phone, tg_session, telegram_user_id)
          VALUES (?, ?, ?, ?, ?, 'customer', ?, ?, ?, ?, ?)`,
-      ).bind(id, loginId, displayName, passwordHash, salt, tgApiId, tgApiHash, tgPhone, tgSession, telegramUserId).run();
+      ).bind(id, loginId, displayName, passwordHash, salt, tgApiId, tgApiHash, tgPhone, storedSession, telegramUserId).run();
     } catch (error) {
       if (String(error).includes("UNIQUE")) return reply(request, env, { ok: false, error: "এই User ID আগেই আছে" }, 409);
       throw error;
@@ -216,13 +252,14 @@ async function api(request, env) {
 
   if (path === "/api/telegram/binding" && method === "GET") {
     const row = await env.DB.prepare("SELECT tg_api_id, tg_api_hash, tg_phone, tg_session, telegram_user_id FROM users WHERE id = ?").bind(userId).first();
+    const storedSession = await decryptTelegramSession(env, row?.tg_session || "");
     return reply(request, env, { ok: true, binding: {
       apiId: row?.tg_api_id || "",
       apiHash: row?.tg_api_hash || "",
       phone: row?.tg_phone || "",
       phoneMasked: maskPhone(row?.tg_phone),
-      hasSession: Boolean(row?.tg_session),
-      session: row?.tg_session || "",
+      hasSession: Boolean(storedSession),
+      session: storedSession,
       telegramUserId: row?.telegram_user_id || "",
     } });
   }
@@ -231,7 +268,8 @@ async function api(request, env) {
     const body = await request.json();
     const session = String(body.session || "");
     if (session.length < 16 || session.length > 4096) return reply(request, env, { ok: false, error: "সেশন সঠিক নয়" }, 400);
-    await env.DB.prepare("UPDATE users SET tg_session = ? WHERE id = ?").bind(session, userId).run();
+    const storedSession = await encryptTelegramSession(env, session);
+    await env.DB.prepare("UPDATE users SET tg_session = ? WHERE id = ?").bind(storedSession, userId).run();
     await activity(env, userId, "telegram_connected", "সেশন সংরক্ষণ");
     return reply(request, env, { ok: true });
   }
