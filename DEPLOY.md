@@ -183,7 +183,9 @@ npx wrangler secret put TG_SESSION_KEY
 Key হিসেবে **৩২ বাইটের random base64** দিন। PowerShell-এ এভাবে বানাতে পারেন:
 
 ```powershell
-[Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 }))
+$bytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+[Convert]::ToBase64String($bytes)
 ```
 
 আউটপুটটা কপি করে secret-এ বসান। Key না দিলেও সব চলবে (session plaintext-এ থাকবে); key পরে দিলে আগের session-ও কাজ করবে। Key হারালে সংরক্ষিত session আর খোলা যাবে না — তখন Settings থেকে Telegram আবার connect করতে হবে।
