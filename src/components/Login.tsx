@@ -160,8 +160,8 @@ function RegisterForm({ onLogin, onBack }: { onLogin: (user: User) => void; onBa
     try {
       const telegram = await import("../lib/telegram");
       const identity = await telegram.beginTelegramLogin(apiId, tgApiHash, tgPhone, {
-        onCodeRequired: () => setNeedCode(true),
-        onPasswordRequired: () => { setNeedCode(false); setNeedPassword(true); },
+        onCodeRequired: () => { setNeedCode(true); setBusy(false); },
+        onPasswordRequired: () => { setNeedCode(false); setNeedPassword(true); setBusy(false); },
       });
       await finishRegister(identity.id);
     } catch (reason) {
