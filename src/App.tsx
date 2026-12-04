@@ -112,7 +112,11 @@ export default function App() {
 
   useEffect(() => {
     if (!user) return;
-    void import("./lib/telegram").then(({ restoreTelegram }) => restoreTelegram()).then(setIdentity);
+    void import("./lib/telegram").then(async (telegram) => {
+      const remote = await telegram.restoreFromServer();
+      if (remote) return remote;
+      return telegram.restoreTelegram();
+    }).then(setIdentity);
   }, [user]);
 
   useEffect(() => { if (user && (view === "drive" || view === "vault")) void refreshDrive(); }, [user, view, currentFolder, refreshDrive]);
