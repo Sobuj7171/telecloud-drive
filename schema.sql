@@ -7,14 +7,27 @@ CREATE TABLE IF NOT EXISTS users (
   role TEXT NOT NULL DEFAULT 'customer' CHECK(role IN ('admin','customer')),
   status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','suspended')),
   telegram_user_id TEXT,
+  tg_api_id TEXT,
+  tg_api_hash TEXT,
+  tg_phone TEXT,
+  tg_session TEXT,
   created_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
+
+CREATE TABLE IF NOT EXISTS password_resets (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','resolved')),
+  created_at INTEGER DEFAULT (unixepoch())
+);
+
+CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id, status);
 
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
   expires_at INTEGER NOT NULL,
-  created_at INTEGER DEFAULT (unixepoch()),
+  created_at INTEGER NOT NULL DEFAULT (unixepoch()),
   FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 

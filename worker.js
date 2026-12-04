@@ -66,6 +66,29 @@ function cleanName(value, max = 120) {
   return String(value || "").trim().replace(/[\u0000-\u001f]/g, "").slice(0, max);
 }
 
+const TG_API_ID = /^\d{4,12}$/;
+const TG_API_HASH = /^[a-fA-F0-9]{32}$/;
+const TG_PHONE = /^\+\d{8,16}$/;
+
+function validTgCredentials(apiId, apiHash, phone) {
+  return TG_API_ID.test(apiId) && TG_API_HASH.test(apiHash) && TG_PHONE.test(phone);
+}
+
+function maskPhone(phone) {
+  if (!phone) return "";
+  const digits = phone.replace(/\D/g, "");
+  return `${phone.slice(0, Math.min(4, phone.length))}****${digits.slice(-3)}`;
+}
+
+async function createSession(env, userId) {
+  const token = bytesToBase64(crypto.getRandomValues(new Uint8Array(32))).replaceAll("+", "-").replaceAll("/", "_");
+  const tokenHash = await sha256(token);
+  await env.DB.prepare("DELETE FROM sessions WHERE expires_at <= unixepoch()").run();
+  await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, unixepoch() + 2592000)")
+    .bind(tokenHash, userId).run();
+  return token;
+}
+
 async function ensureBootstrapAdmin(env) {
   if (!env.ADMIN_LOGIN_ID || !env.ADMIN_PASSWORD || env.ADMIN_PASSWORD.length < 12) return;
   const existing = await env.DB.prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1").first();
@@ -116,13 +139,59 @@ async function api(request, env) {
     if (!user || !sameSecret(candidate, user.password_hash) || user.status !== "active") {
       return reply(request, env, { ok: false, error: "User ID বা পাসওয়ার্ড সঠিক নয়, অথবা access বন্ধ আছে" }, 401);
     }
-    const token = bytesToBase64(crypto.getRandomValues(new Uint8Array(32))).replaceAll("+", "-").replaceAll("/", "_");
-    const tokenHash = await sha256(token);
-    await env.DB.prepare("DELETE FROM sessions WHERE expires_at <= unixepoch()").run();
-    await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, unixepoch() + 2592000)")
-      .bind(tokenHash, user.id).run();
+    const token = await createSession(env, user.id);
     await activity(env, user.id, "login", "ওয়েব সেশন শুরু");
     return reply(request, env, { ok: true, token, user: publicUser(user) });
+  }
+
+  if (path === "/api/auth/register" && method === "POST") {
+    let body;
+    try { body = await request.json(); } catch { return reply(request, env, { ok: false, error: "সঠিক JSON দিন" }, 400); }
+    const loginId = cleanName(body.loginId, 64);
+    const displayName = cleanName(body.displayName || loginId, 80);
+    const password = String(body.password || "");
+    const tgApiId = cleanName(body.tgApiId, 16);
+    const tgApiHash = cleanName(body.tgApiHash, 64);
+    const tgPhone = cleanName(body.tgPhone, 24);
+    const tgSession = String(body.tgSession || "");
+    const telegramUserId = cleanName(body.telegramUserId, 32);
+    if (!LOGIN_ID.test(loginId) || password.length < 12 || password.length > 128) {
+      return reply(request, env, { ok: false, error: "User ID ৩–৬৪ অক্ষর এবং পাসওয়ার্ড কমপক্ষে ১২ অক্ষর দিন" }, 400);
+    }
+    if (!validTgCredentials(tgApiId, tgApiHash, tgPhone)) {
+      return reply(request, env, { ok: false, error: "Telegram API ID, API Hash ও phone সঠিকভাবে দিন" }, 400);
+    }
+    if (tgSession.length < 16 || tgSession.length > 4096 || !/^\d{1,32}$/.test(telegramUserId)) {
+      return reply(request, env, { ok: false, error: "Telegram OTP/2FA পূরণ করে সংযোগ সম্পন্ন করুন" }, 400);
+    }
+    const salt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16)));
+    const passwordHash = await hashPassword(password, salt);
+    const id = crypto.randomUUID();
+    try {
+      await env.DB.prepare(
+        `INSERT INTO users (id, login_id, display_name, password_hash, password_salt, role, tg_api_id, tg_api_hash, tg_phone, tg_session, telegram_user_id)
+         VALUES (?, ?, ?, ?, ?, 'customer', ?, ?, ?, ?, ?)`,
+      ).bind(id, loginId, displayName, passwordHash, salt, tgApiId, tgApiHash, tgPhone, tgSession, telegramUserId).run();
+    } catch (error) {
+      if (String(error).includes("UNIQUE")) return reply(request, env, { ok: false, error: "এই User ID আগেই আছে" }, 409);
+      throw error;
+    }
+    const token = await createSession(env, id);
+    await activity(env, id, "account_registered", loginId);
+    const created = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(id).first();
+    return reply(request, env, { ok: true, token, user: publicUser(created) }, 201);
+  }
+
+  if (path === "/api/auth/forgot" && method === "POST") {
+    let body;
+    try { body = await request.json(); } catch { return reply(request, env, { ok: false, error: "সঠিক JSON দিন" }, 400); }
+    const loginId = cleanName(body.loginId, 64);
+    const target = await env.DB.prepare("SELECT id, role, status FROM users WHERE login_id = ? COLLATE NOCASE").bind(loginId).first();
+    if (target && target.role === "customer" && target.status === "active") {
+      await env.DB.prepare("INSERT INTO password_resets (id, user_id) VALUES (?, ?)").bind(crypto.randomUUID(), target.id).run();
+      await activity(env, target.id, "password_reset_requested", "");
+    }
+    return reply(request, env, { ok: true, message: "আপনার অনুরোধ Admin-এর কাছে পৌঁছেছে। Admin নতুন পাসওয়ার্ড দিলে সেটি দিয়ে লগইন করুন।" });
   }
 
   const auth = await authenticate(request, env);
@@ -145,6 +214,34 @@ async function api(request, env) {
     return reply(request, env, { ok: true });
   }
 
+  if (path === "/api/telegram/binding" && method === "GET") {
+    const row = await env.DB.prepare("SELECT tg_api_id, tg_api_hash, tg_phone, tg_session, telegram_user_id FROM users WHERE id = ?").bind(userId).first();
+    return reply(request, env, { ok: true, binding: {
+      apiId: row?.tg_api_id || "",
+      apiHash: row?.tg_api_hash || "",
+      phone: row?.tg_phone || "",
+      phoneMasked: maskPhone(row?.tg_phone),
+      hasSession: Boolean(row?.tg_session),
+      session: row?.tg_session || "",
+      telegramUserId: row?.telegram_user_id || "",
+    } });
+  }
+
+  if (path === "/api/telegram/session" && method === "PUT") {
+    const body = await request.json();
+    const session = String(body.session || "");
+    if (session.length < 16 || session.length > 4096) return reply(request, env, { ok: false, error: "সেশন সঠিক নয়" }, 400);
+    await env.DB.prepare("UPDATE users SET tg_session = ? WHERE id = ?").bind(session, userId).run();
+    await activity(env, userId, "telegram_connected", "সেশন সংরক্ষণ");
+    return reply(request, env, { ok: true });
+  }
+
+  if (path === "/api/telegram/session" && method === "DELETE") {
+    await env.DB.prepare("UPDATE users SET tg_session = NULL WHERE id = ?").bind(userId).run();
+    await activity(env, userId, "telegram_disconnected", "");
+    return reply(request, env, { ok: true });
+  }
+
   if (path === "/api/admin/users" && method === "GET") {
     if (user.role !== "admin") return reply(request, env, { ok: false, error: "Admin access প্রয়োজন" }, 403);
     const result = await env.DB.prepare("SELECT * FROM users ORDER BY created_at DESC").all();
@@ -160,13 +257,20 @@ async function api(request, env) {
     if (!LOGIN_ID.test(loginId) || password.length < 12 || password.length > 128) {
       return reply(request, env, { ok: false, error: "User ID ৩–৬৪ অক্ষর এবং পাসওয়ার্ড কমপক্ষে ১২ অক্ষর দিন" }, 400);
     }
+    const tgApiId = cleanName(body.tgApiId, 16);
+    const tgApiHash = cleanName(body.tgApiHash, 64);
+    const tgPhone = cleanName(body.tgPhone, 24);
+    const hasTg = Boolean(tgApiId || tgApiHash || tgPhone);
+    if (hasTg && !validTgCredentials(tgApiId, tgApiHash, tgPhone)) {
+      return reply(request, env, { ok: false, error: "Telegram API ID, API Hash ও phone সঠিকভাবে দিন (তিনটিই লাগবে)" }, 400);
+    }
     const salt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16)));
     const passwordHash = await hashPassword(password, salt);
     const id = crypto.randomUUID();
     try {
       await env.DB.prepare(
-        "INSERT INTO users (id, login_id, display_name, password_hash, password_salt, role) VALUES (?, ?, ?, ?, ?, 'customer')",
-      ).bind(id, loginId, displayName, passwordHash, salt).run();
+        "INSERT INTO users (id, login_id, display_name, password_hash, password_salt, role, tg_api_id, tg_api_hash, tg_phone) VALUES (?, ?, ?, ?, ?, 'customer', ?, ?, ?)",
+      ).bind(id, loginId, displayName, passwordHash, salt, hasTg ? tgApiId : null, hasTg ? tgApiHash : null, hasTg ? tgPhone : null).run();
     } catch (error) {
       if (String(error).includes("UNIQUE")) return reply(request, env, { ok: false, error: "এই User ID আগেই আছে" }, 409);
       throw error;
@@ -188,6 +292,31 @@ async function api(request, env) {
     if (body.status === "suspended") await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(body.id).run();
     await activity(env, userId, "customer_access", `${body.id}:${body.status}`);
     return reply(request, env, { ok: true });
+  }
+
+  if (path === "/api/admin/users/reset-password" && method === "POST") {
+    if (user.role !== "admin") return reply(request, env, { ok: false, error: "Admin access প্রয়োজন" }, 403);
+    const body = await request.json();
+    const targetId = cleanName(body.id, 64);
+    const password = String(body.password || "");
+    const target = await env.DB.prepare("SELECT id, role, login_id FROM users WHERE id = ?").bind(targetId).first();
+    if (!target || target.role !== "customer") return reply(request, env, { ok: false, error: "Customer পাওয়া যায়নি" }, 404);
+    if (password.length < 8 || password.length > 128) return reply(request, env, { ok: false, error: "পাসওয়ার্ড ৮–১২৮ অক্ষরের মধ্যে দিন" }, 400);
+    const salt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16)));
+    const passwordHash = await hashPassword(password, salt);
+    await env.DB.prepare("UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?").bind(passwordHash, salt, targetId).run();
+    await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(targetId).run();
+    await env.DB.prepare("UPDATE password_resets SET status = 'resolved' WHERE user_id = ? AND status = 'pending'").bind(targetId).run();
+    await activity(env, userId, "customer_password_reset", target.login_id);
+    return reply(request, env, { ok: true });
+  }
+
+  if (path === "/api/admin/password-resets" && method === "GET") {
+    if (user.role !== "admin") return reply(request, env, { ok: false, error: "Admin access প্রয়োজন" }, 403);
+    const result = await env.DB.prepare(
+      "SELECT pr.id, pr.status, pr.created_at, u.id AS user_id, u.login_id, u.display_name FROM password_resets pr JOIN users u ON u.id = pr.user_id ORDER BY pr.created_at DESC LIMIT 50",
+    ).all();
+    return reply(request, env, { ok: true, requests: result.results });
   }
 
   if (path === "/api/drive" && method === "GET") {
