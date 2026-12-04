@@ -1,0 +1,56 @@
+export interface User {
+  id: string;
+  loginId: string;
+  displayName: string;
+  role: "admin" | "customer";
+  status: "active" | "suspended";
+  telegramUserId?: string | null;
+  createdAt: number;
+}
+
+export interface Folder {
+  id: string;
+  user_id: string;
+  name: string;
+  color: string;
+  is_vault: number;
+  created_at: number;
+}
+
+export interface CloudFile {
+  id: string;
+  user_id: string;
+  folder_id: string | null;
+  name: string;
+  mime_type: string;
+  size_bytes: number;
+  tg_peer: "me";
+  tg_message_id: number;
+  is_encrypted: number;
+  enc_iv?: string | null;
+  enc_salt?: string | null;
+  created_at: number;
+}
+
+export interface Album {
+  id: string;
+  user_id: string;
+  name: string;
+  cover_file_id?: string | null;
+  created_at: number;
+}
+
+export interface Activity {
+  id: string;
+  user_id: string;
+  action: string;
+  detail: string;
+  created_at: number;
+}
+
+export interface UploadProgress {
+  name: string;
+  percent: number;
+  state: "encrypting" | "uploading" | "saving" | "done" | "error";
+  message?: string;
+}
