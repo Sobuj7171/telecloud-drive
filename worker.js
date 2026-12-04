@@ -181,6 +181,9 @@ async function api(request, env) {
     const body = await request.json();
     if (body.id === userId) return reply(request, env, { ok: false, error: "নিজের access বন্ধ করা যাবে না" }, 400);
     if (!["active", "suspended"].includes(body.status)) return reply(request, env, { ok: false, error: "Status সঠিক নয়" }, 400);
+    const target = await env.DB.prepare("SELECT id, role FROM users WHERE id = ?").bind(body.id).first();
+    if (!target) return reply(request, env, { ok: false, error: "Customer পাওয়া যায়নি" }, 404);
+    if (target.role !== "customer") return reply(request, env, { ok: false, error: "শুধু customer access বদলানো যাবে" }, 403);
     await env.DB.prepare("UPDATE users SET status = ? WHERE id = ?").bind(body.status, body.id).run();
     if (body.status === "suspended") await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(body.id).run();
     await activity(env, userId, "customer_access", `${body.id}:${body.status}`);
@@ -236,11 +239,16 @@ async function api(request, env) {
     const name = cleanName(body.name, 180);
     const messageId = Number(body.tgMessageId);
     if (!name || !Number.isSafeInteger(messageId) || messageId <= 0) return reply(request, env, { ok: false, error: "File metadata সঠিক নয়" }, 400);
+    const folderId = body.folderId ? cleanName(body.folderId, 64) : null;
+    if (folderId) {
+      const folder = await env.DB.prepare("SELECT id FROM folders WHERE id = ? AND user_id = ?").bind(folderId, userId).first();
+      if (!folder) return reply(request, env, { ok: false, error: "নিজের ফোল্ডার নির্বাচন করুন" }, 404);
+    }
     const id = crypto.randomUUID();
     await env.DB.prepare(
       `INSERT INTO files (id, user_id, folder_id, name, mime_type, size_bytes, tg_peer, tg_message_id, is_encrypted, enc_iv, enc_salt)
        VALUES (?, ?, ?, ?, ?, ?, 'me', ?, ?, ?, ?)`,
-    ).bind(id, userId, body.folderId || null, name, cleanName(body.mimeType, 120) || "application/octet-stream",
+    ).bind(id, userId, folderId, name, cleanName(body.mimeType, 120) || "application/octet-stream",
       Math.max(0, Number(body.sizeBytes || 0)), messageId, body.isEncrypted ? 1 : 0,
       cleanName(body.encIv, 64) || null, cleanName(body.encSalt, 64) || null).run();
     await activity(env, userId, "file_backed_up", name);
