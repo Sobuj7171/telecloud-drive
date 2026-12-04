@@ -1,10 +1,25 @@
 import { Api, TelegramClient } from "teleproto";
 import { StringSession } from "teleproto/sessions";
+import { api } from "./api";
 import type { CloudFile } from "../types";
 
 const SESSION_KEY = "telecloud_telegram_session_v2";
 const API_ID_KEY = "telecloud_telegram_api_id";
 const API_HASH_KEY = "telecloud_telegram_api_hash";
+
+export interface TelegramBinding {
+  apiId: string;
+  apiHash: string;
+  phone: string;
+  phoneMasked: string;
+  hasSession: boolean;
+  session: string;
+  telegramUserId: string;
+}
+
+export function getSavedSession() {
+  return localStorage.getItem(SESSION_KEY) || "";
+}
 
 export interface TelegramIdentity {
   id: string;
@@ -151,6 +166,53 @@ export async function disconnectTelegram(clearSession = true) {
 
 export function isTelegramConnected() {
   return Boolean(client?.connected);
+}
+
+export async function fetchTelegramBinding(): Promise<TelegramBinding | null> {
+  try {
+    const result = await api<{ ok: true; binding: TelegramBinding }>("/api/telegram/binding");
+    return result.binding;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveTelegramSessionToServer(session: string) {
+  await api("/api/telegram/session", { method: "PUT", body: JSON.stringify({ session }) });
+}
+
+export async function clearTelegramSessionOnServer() {
+  await api("/api/telegram/session", { method: "DELETE" });
+}
+
+export async function connectWithSession(session: string, apiId: number | string, apiHash: string): Promise<TelegramIdentity | null> {
+  if (!session || !apiId || !apiHash) return null;
+  await disconnectTelegram(false);
+  localStorage.setItem(SESSION_KEY, session);
+  localStorage.setItem(API_ID_KEY, String(apiId));
+  localStorage.setItem(API_HASH_KEY, apiHash);
+  client = new TelegramClient(new StringSession(session), Number(apiId), apiHash, { connectionRetries: 4 });
+  try {
+    await client.connect();
+    const me = await client.getMe();
+    if (!me) throw new Error("Telegram session unavailable");
+    return {
+      id: String(me.id),
+      name: [me.firstName, me.lastName].filter(Boolean).join(" ") || "Telegram User",
+      username: me.username || undefined,
+    };
+  } catch {
+    client = null;
+    localStorage.removeItem(SESSION_KEY);
+    return null;
+  }
+}
+
+export async function restoreFromServer(): Promise<TelegramIdentity | null> {
+  const binding = await fetchTelegramBinding();
+  if (!binding?.hasSession) return null;
+  const config = telegramConfig();
+  return connectWithSession(binding.session, binding.apiId || config.apiId, binding.apiHash || config.apiHash);
 }
 
 export { Api };
