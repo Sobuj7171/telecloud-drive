@@ -177,8 +177,11 @@ export async function fetchTelegramBinding(): Promise<TelegramBinding | null> {
   }
 }
 
-export async function saveTelegramSessionToServer(session: string) {
-  await api("/api/telegram/session", { method: "PUT", body: JSON.stringify({ session }) });
+export async function saveTelegramSessionToServer(
+  session: string,
+  credentials?: { apiId: string; apiHash: string; phone: string },
+) {
+  await api("/api/telegram/session", { method: "PUT", body: JSON.stringify({ session, ...credentials }) });
 }
 
 export async function clearTelegramSessionOnServer() {

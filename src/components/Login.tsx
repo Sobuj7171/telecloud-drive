@@ -163,7 +163,6 @@ function RegisterForm({ onLogin, onBack }: { onLogin: (user: User) => void; onBa
         onCodeRequired: () => setNeedCode(true),
         onPasswordRequired: () => { setNeedCode(false); setNeedPassword(true); },
       });
-      await telegram.saveTelegramSessionToServer(telegram.getSavedSession());
       await finishRegister(identity.id);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Telegram লগইন সম্পন্ন হয়নি");

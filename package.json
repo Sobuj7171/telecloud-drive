@@ -1,7 +1,7 @@
 {
   "name": "telecloud-drive",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
   "scripts": {
     "dev": "npm run build && wrangler dev",
@@ -56,9 +56,24 @@
   "build": {
     "appId": "com.mohammadia.telecloud",
     "productName": "TeleCloud",
-    "directories": { "output": "release" },
-    "files": ["dist/**/*", "desktop/**/*"],
-    "win": { "target": ["nsis", "portable"] },
-    "nsis": { "oneClick": "false", "allowToChangeInstallationDirectory": "true" }
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "desktop/**/*"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": "false",
+      "allowToChangeInstallationDirectory": "true"
+    },
+    "toolsets": {
+      "wine": "1.0.1"
+    }
   }
 }

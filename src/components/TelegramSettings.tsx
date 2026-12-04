@@ -72,7 +72,11 @@ export default function TelegramSettings({ identity, onIdentity, notify }: Props
       onIdentity(result);
       const session = getSavedSession();
       if (session) {
-        await saveTelegramSessionToServer(session).catch(() => {
+        await saveTelegramSessionToServer(session, {
+          apiId: apiId.trim(),
+          apiHash: apiHash.trim(),
+          phone: phone.trim(),
+        }).catch(() => {
           notify("সেশন এই ডিভাইসে আছে, কিন্তু server-এ সংরক্ষণ হয়নি", "error");
         });
       }
