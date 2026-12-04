@@ -1,8 +1,11 @@
+export type Role = "admin" | "customer";
+export type ViewName = "drive" | "gallery" | "albums" | "vault" | "activity" | "settings";
+
 export interface User {
   id: string;
   loginId: string;
   displayName: string;
-  role: "admin" | "customer";
+  role: Role;
   status: "active" | "suspended";
   telegramUserId?: string | null;
   createdAt: number;
