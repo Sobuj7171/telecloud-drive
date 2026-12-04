@@ -1,0 +1,4 @@
+ADMIN_LOGIN_ID=admin
+ADMIN_PASSWORD=replace-with-a-long-random-password
+# Optional; comma-separated production app origins
+APP_ORIGINS=http://localhost:3000,http://localhost:5173,capacitor://localhost

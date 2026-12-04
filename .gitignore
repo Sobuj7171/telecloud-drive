@@ -1,0 +1,12 @@
+node_modules
+dist
+.dev.vars
+.env
+.env.*
+!.env.example
+android
+release
+.release
+.wrangler
+*.log
+.DS_Store
