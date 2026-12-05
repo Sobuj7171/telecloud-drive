@@ -1,79 +1,41 @@
 {
   "name": "telecloud-drive",
+  "version": "2.2.0",
   "private": true,
-  "version": "2.1.0",
   "type": "module",
   "scripts": {
-    "dev": "npm run build && wrangler dev",
+    "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview",
-    "dev:ui": "vite",
-    "deploy": "npm run build && wrangler deploy",
-    "db:init": "wrangler d1 execute telecloud_db --remote --file=./schema.sql",
-    "db:local": "wrangler d1 execute telecloud_db --local --file=./schema.sql",
-    "cap:sync": "npm run build && npx cap sync android",
-    "cap:add": "npx cap add android",
-    "build:desktop": "npm run build && electron-builder --win"
+    "preview": "vite preview"
   },
   "dependencies": {
-    "@capacitor/core": "^9.0.0",
-    "@fontsource-variable/space-grotesk": "^5.3.0",
-    "@fontsource/noto-sans-bengali": "^5.3.0",
-    "lucide-react": "^0.562.0",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "teleproto": "^1.236.0"
+    "@fontsource-variable/space-grotesk": "^5.2.5",
+    "@fontsource/noto-sans-bengali": "^5.2.5",
+    "@radix-ui/react-slot": "^1.1.2",
+    "class-variance-authority": "^0.14.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.483.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "teleproto": "^0.0.23"
   },
   "devDependencies": {
-    "@capacitor/android": "^9.0.0",
-    "@capacitor/cli": "^9.0.0",
-    "@eslint/js": "^9.39.1",
-    "@types/node": "^24.10.1",
-    "@types/react": "^19.2.5",
-    "@types/react-dom": "^19.2.3",
-    "@types/wicg-file-system-access": "^2023.10.7",
-    "@vitejs/plugin-react": "^5.1.1",
-    "autoprefixer": "^10.4.23",
-    "electron": "^41.7.1",
-    "electron-builder": "^26.18.0",
-    "eslint": "^9.39.1",
-    "eslint-plugin-react-hooks": "^7.0.1",
-    "eslint-plugin-react-refresh": "^0.4.24",
-    "globals": "^16.5.0",
-    "kimi-plugin-inspect-react": "^1.0.3",
-    "postcss": "^8.5.6",
-    "tailwindcss": "^3.4.19",
-    "tailwindcss-animate": "^1.0.7",
-    "typescript": "~5.9.3",
-    "typescript-eslint": "^8.46.4",
-    "vite": "^7.2.4",
-    "vite-plugin-pwa": "^2.0.0",
-    "wrangler": "^4.86.0"
-  },
-  "description": "Secure Telegram Saved Messages cloud drive with web Windows and Android clients",
-  "main": "desktop/main.cjs",
-  "build": {
-    "appId": "com.mohammadia.telecloud",
-    "productName": "TeleCloud",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "dist/**/*",
-      "desktop/**/*"
-    ],
-    "win": {
-      "target": [
-        "portable"
-      ]
-    },
-    "nsis": {
-      "oneClick": "false",
-      "allowToChangeInstallationDirectory": "true"
-    },
-    "toolsets": {
-      "wine": "1.0.1"
-    }
+    "@eslint/js": "^9.21.0",
+    "@types/react": "^19.0.10",
+    "@types/react-devtools-core": "^19.0.0",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "eslint": "^9.21.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-refresh": "^0.4.19",
+    "@types/react-devtools-core": "^19.0.0",
+    "vite": "^6.2.0",
+    "vite-plugin-pwa": "^0.21.1",
+    "kimi-plugin-inspect-react": "^1.0.0",
+    "tailwindcss": "^3.4.17",
+    "postcss": "^8.5.3",
+    "shadcn": "^2.3.0"
   }
 }

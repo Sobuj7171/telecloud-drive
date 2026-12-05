@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ArrowRight, ArrowLeft, Cloud, Eye, EyeOff, LockKeyhole, Send, ShieldCheck, UserRound, KeyRound, MessageCircle } from "lucide-react";
+import { ArrowRight, ArrowLeft, Eye, EyeOff, LockKeyhole, Send, ShieldCheck, UserRound, KeyRound, MessageCircle } from "lucide-react";
 import { api, setToken } from "../lib/api";
 import type { User } from "../types";
 
@@ -12,18 +12,18 @@ export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
   return (
     <main className="login-shell">
       <section className="login-story" aria-label="TeleCloud পরিচিতি">
-        <div className="brand brand-large"><span className="brand-mark"><Cloud size={24} /></span><span>TeleCloud</span></div>
+        <div className="brand brand-large"><img className="brand-logo" src="/telecloud-logo.png" alt="TeleCloud logo" width={46} height={46} /><span>TeleCloud</span></div>
         <div className="story-copy">
-          <span className="status-label"><span className="live-dot" /> YOUR STORAGE. YOUR TELEGRAM.</span>
-          <h1>ফাইল রাখুন<br /><em>নিজের নিয়ন্ত্রণে।</em></h1>
-          <p>ড্রাইভ, গ্যালারি ও প্রাইভেট ভল্ট—সব ফাইলের ব্যাকআপ সরাসরি আপনার Telegram Saved Messages-এ।</p>
+          <span className="status-label"><span className="live-dot" /> END-TO-END ENCRYPTED • YOUR TELEGRAM</span>
+          <h1>ফাইল রাখুন<br /><em>Telegram-ও দেখতে পাবে না।</em></h1>
+          <p>ড্রাইভ, গ্যালারি ও প্রাইভেট ভল্ট—প্রতিটি ফাইল আপনার ডিভাইসে encrypt হয়ে আপনার Telegram Saved Messages-এ ব্যাকআপ হয়। আসল ফাইল খোলা যায় শুধু এই অ্যাপে।</p>
         </div>
         <div className="backup-visual" aria-hidden="true">
-          <div className="backup-node"><Cloud size={28} /><span>আপনার ডিভাইস</span></div>
+          <div className="backup-node"><LockKeyhole size={28} /><span>Encrypt (আপনার key)</span></div>
           <div className="backup-track"><span className="backup-packet" /><span className="backup-packet delay" /></div>
-          <div className="backup-node telegram-node"><Send size={28} /><span>Saved Messages</span></div>
+          <div className="backup-node telegram-node"><Send size={28} /><span>Saved Messages (ciphertext)</span></div>
         </div>
-        <div className="story-foot"><ShieldCheck size={18} /><span>Cloudflare-এ থাকে শুধু ফাইলের তথ্য। মূল ফাইল থাকে আপনার Telegram-এ। Telegram তথ্য একবার দিলেই সব ডিভাইসে কাজ করবে।</span></div>
+        <div className="story-foot"><ShieldCheck size={18} /><span>Cloudflare-এ থাকে শুধু ফাইলের তথ্য। Telegram-এ থাকে শুধু ciphertext—ফাইলের নাম বা content নয়। Encryption Key কোনো সার্ভারে যায় না।</span></div>
       </section>
 
       <section className="login-form-area">
@@ -66,7 +66,7 @@ function LoginForm({ onLogin, onForgot, onRegister }: { onLogin: (user: User) =>
 
   return (
     <form className="login-card" onSubmit={submit}>
-      <div className="mobile-brand brand"><span className="brand-mark"><Cloud size={20} /></span><span>TeleCloud</span></div>
+      <div className="mobile-brand brand"><img className="brand-logo" src="/telecloud-logo.png" alt="TeleCloud logo" width={34} height={34} /><span>TeleCloud</span></div>
       <span className="section-index">SECURE ACCESS</span>
       <h2>আপনার ক্লাউডে<br />ফিরে আসুন</h2>
       <p className="form-intro">User ID ও পাসওয়ার্ড দিয়ে লগইন করুন। আপনার Telegram সংযোগ account-এর সাথে থাকে।</p>
@@ -110,7 +110,7 @@ function ForgotForm({ onBack }: { onBack: () => void }) {
 
   return (
     <form className="login-card" onSubmit={submit}>
-      <div className="mobile-brand brand"><span className="brand-mark"><Cloud size={20} /></span><span>TeleCloud</span></div>
+      <div className="mobile-brand brand"><img className="brand-logo" src="/telecloud-logo.png" alt="TeleCloud logo" width={34} height={34} /><span>TeleCloud</span></div>
       <span className="section-index">PASSWORD HELP</span>
       <h2>পাসওয়ার্ড<br />ভুলে গেছেন?</h2>
       <p className="form-intro">আপনার User ID দিন। Admin-এর কাছে পাসওয়ার্ড রিসেটের অনুরোধ পাঠানো হবে। Admin নতুন পাসওয়ার্ড দিলে সেটি দিয়ে লগইন করুন।</p>
@@ -223,7 +223,7 @@ function RegisterForm({ onLogin, onBack }: { onLogin: (user: User) => void; onBa
 
   return (
     <form className="login-card" onSubmit={step === "details" ? submitDetails : needCode ? submitCode : needPassword ? submitTwoFa : submitTelegram}>
-      <div className="mobile-brand brand"><span className="brand-mark"><Cloud size={20} /></span><span>TeleCloud</span></div>
+      <div className="mobile-brand brand"><img className="brand-logo" src="/telecloud-logo.png" alt="TeleCloud logo" width={34} height={34} /><span>TeleCloud</span></div>
       <span className="section-index">NEW ACCOUNT</span>
       <h2>নতুন User<br />তৈরি করুন</h2>
 
