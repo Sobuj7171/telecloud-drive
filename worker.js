@@ -118,10 +118,32 @@ async function decryptTelegramSession(env, stored) {
 async function createSession(env, userId) {
   const token = bytesToBase64(crypto.getRandomValues(new Uint8Array(32))).replaceAll("+", "-").replaceAll("/", "_");
   const tokenHash = await sha256(token);
-  await env.DB.prepare("DELETE FROM sessions WHERE expires_at <= unixepoch()").run();
+  try {
+    await env.DB.prepare("DELETE FROM sessions WHERE expires_at <= unixepoch()").run();
+  } catch (error) {
+    // Expired-session cleanup is maintenance and must not block a valid login.
+    console.error("Expired session cleanup failed", error);
+  }
   await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, unixepoch() + 2592000)")
     .bind(tokenHash, userId).run();
   return token;
+}
+
+const REQUIRED_TABLES = ["users", "sessions", "password_resets", "folders", "files", "albums", "photo_albums", "activities"];
+const REQUIRED_USER_COLUMNS = ["tg_api_id", "tg_api_hash", "tg_phone", "tg_session"];
+
+async function databaseReadiness(env) {
+  if (!env.DB) return { ready: false, missingTables: REQUIRED_TABLES, missingUserColumns: REQUIRED_USER_COLUMNS };
+  const tableRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all();
+  const tables = new Set((tableRows.results || []).map((row) => row.name));
+  const missingTables = REQUIRED_TABLES.filter((name) => !tables.has(name));
+  let missingUserColumns = [...REQUIRED_USER_COLUMNS];
+  if (tables.has("users")) {
+    const columnRows = await env.DB.prepare("PRAGMA table_info(users)").all();
+    const columns = new Set((columnRows.results || []).map((row) => row.name));
+    missingUserColumns = REQUIRED_USER_COLUMNS.filter((name) => !columns.has(name));
+  }
+  return { ready: missingTables.length === 0 && missingUserColumns.length === 0, missingTables, missingUserColumns };
 }
 
 async function ensureBootstrapAdmin(env) {
@@ -130,9 +152,18 @@ async function ensureBootstrapAdmin(env) {
   if (existing) return;
   const salt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16)));
   const passwordHash = await hashPassword(env.ADMIN_PASSWORD, salt);
-  await env.DB.prepare(
-    "INSERT INTO users (id, login_id, display_name, password_hash, password_salt, role) VALUES (?, ?, 'Administrator', ?, ?, 'admin')",
-  ).bind(crypto.randomUUID(), env.ADMIN_LOGIN_ID, passwordHash, salt).run();
+  try {
+    await env.DB.prepare(
+      "INSERT INTO users (id, login_id, display_name, password_hash, password_salt, role) VALUES (?, ?, 'Administrator', ?, ?, 'admin')",
+    ).bind(crypto.randomUUID(), env.ADMIN_LOGIN_ID, passwordHash, salt).run();
+  } catch (error) {
+    // Two first requests may race to bootstrap the same admin. The existing row wins.
+    if (String(error).includes("UNIQUE")) {
+      console.warn("Admin bootstrap skipped because the login ID already exists");
+      return;
+    }
+    throw error;
+  }
 }
 
 async function authenticate(request, env) {
@@ -148,8 +179,14 @@ async function authenticate(request, env) {
 }
 
 async function activity(env, userId, action, detail = "") {
-  await env.DB.prepare("INSERT INTO activities (id, user_id, action, detail) VALUES (?, ?, ?, ?)")
-    .bind(crypto.randomUUID(), userId, action, cleanName(detail, 180)).run();
+  try {
+    await env.DB.prepare("INSERT INTO activities (id, user_id, action, detail) VALUES (?, ?, ?, ?)")
+      .bind(crypto.randomUUID(), userId, action, cleanName(detail, 180)).run();
+  } catch (error) {
+    // Audit history is useful, but a logging failure must not turn a successful
+    // login, registration or file operation into a generic HTTP 500 response.
+    console.error("Activity log failed", action, error);
+  }
 }
 
 async function api(request, env) {
@@ -157,9 +194,35 @@ async function api(request, env) {
   const path = url.pathname;
   const method = request.method;
 
-  if (path === "/api/health" && method === "GET") return reply(request, env, { ok: true, service: "telecloud" });
+  if (path === "/api/health" && method === "GET") {
+    try {
+      const database = await databaseReadiness(env);
+      return reply(request, env, {
+        ok: database.ready,
+        service: "telecloud",
+        database: database.ready ? "ready" : "setup_required",
+        ...(database.ready ? {} : { missingTables: database.missingTables, missingUserColumns: database.missingUserColumns }),
+      }, database.ready ? 200 : 503);
+    } catch (error) {
+      console.error("Database health check failed", error);
+      return reply(request, env, { ok: false, service: "telecloud", database: "unavailable" }, 503);
+    }
+  }
 
   if (path === "/api/auth/login" && method === "POST") {
+    let database;
+    try {
+      database = await databaseReadiness(env);
+    } catch (error) {
+      console.error("Login database check failed", error);
+      return reply(request, env, { ok: false, error: "D1 database সংযোগ পাওয়া যাচ্ছে না। Wrangler login, database_id ও DB binding পরীক্ষা করুন।" }, 503);
+    }
+    if (!database.ready) {
+      return reply(request, env, {
+        ok: false,
+        error: "Database setup অসম্পূর্ণ আছে। VS Code থেকে deploy-cloudflare.ps1 চালিয়ে database verify ও deploy করুন।",
+      }, 503);
+    }
     await ensureBootstrapAdmin(env);
     let body;
     try { body = await request.json(); } catch { return reply(request, env, { ok: false, error: "সঠিক JSON দিন" }, 400); }
@@ -405,7 +468,8 @@ async function api(request, env) {
   }
 
   if (path === "/api/folders" && method === "DELETE") {
-    const id = cleanName(url.searchParams.get("id"), 64);
+    const body = await request.json();
+    const id = cleanName(body.id, 64);
     const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM files WHERE folder_id = ? AND user_id = ?").bind(id, userId).first();
     if (Number(count?.count || 0) > 0) return reply(request, env, { ok: false, error: "ফোল্ডারের ফাইল আগে মুছুন" }, 409);
     await env.DB.prepare("DELETE FROM folders WHERE id = ? AND user_id = ?").bind(id, userId).run();
@@ -444,8 +508,8 @@ async function api(request, env) {
   }
 
   if (path === "/api/albums" && method === "GET") {
-    const albumId = cleanName(url.searchParams.get("albumId"), 64);
-    const albums = await env.DB.prepare("SELECT * FROM albums WHERE user_id = ? ORDER BY created_at DESC").bind(userId).all();
+    const albumId = url.searchParams.get("albumId") || null;
+    const result = await env.DB.prepare("SELECT * FROM albums WHERE user_id = ? ORDER BY created_at DESC").bind(userId).all();
     let photos = [];
     if (albumId) {
       const result = await env.DB.prepare(
@@ -454,7 +518,7 @@ async function api(request, env) {
       ).bind(albumId, userId).all();
       photos = result.results;
     }
-    return reply(request, env, { ok: true, albums: albums.results, photos });
+    return reply(request, env, { ok: true, albums: result.results, photos });
   }
 
   if (path === "/api/albums" && method === "POST") {
@@ -478,11 +542,12 @@ async function api(request, env) {
 
   if (path === "/api/albums/add-photo" && method === "POST") {
     const body = await request.json();
-    const owned = await env.DB.prepare("SELECT id FROM files WHERE id = ? AND user_id = ?").bind(body.fileId, userId).first();
+    const owned = await env.DB.prepare("SELECT id FROM files WHERE id = ?").bind(body.fileId, userId).first();
     const album = await env.DB.prepare("SELECT id FROM albums WHERE id = ? AND user_id = ?").bind(body.albumId, userId).first();
     if (!owned || !album) return reply(request, env, { ok: false, error: "File বা album পাওয়া যায়নি" }, 404);
     await env.DB.prepare("INSERT OR IGNORE INTO photo_albums (album_id, file_id, user_id) VALUES (?, ?, ?)")
       .bind(body.albumId, body.fileId, userId).run();
+    await activity(env, userId, "album_photo_added", body.fileId);
     return reply(request, env, { ok: true });
   }
 
