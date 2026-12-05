@@ -215,15 +215,26 @@ async function api(request, env) {
       database = await databaseReadiness(env);
     } catch (error) {
       console.error("Login database check failed", error);
-      return reply(request, env, { ok: false, error: "D1 database সংযোগ পাওয়া যাচ্ছে না। Wrangler login, database_id ও DB binding পরীক্ষা করুন।" }, 503);
+      return reply(request, env, { ok: false, code: "LOGIN_DATABASE_UNAVAILABLE", error: "D1 database সংযোগ পাওয়া যাচ্ছে না। Wrangler login, database_id ও DB binding পরীক্ষা করুন।" }, 503);
     }
     if (!database.ready) {
       return reply(request, env, {
         ok: false,
+        code: "LOGIN_DATABASE_SETUP_REQUIRED",
         error: "Database setup অসম্পূর্ণ আছে। VS Code থেকে deploy-cloudflare.ps1 চালিয়ে database verify ও deploy করুন।",
       }, 503);
     }
-    await ensureBootstrapAdmin(env);
+
+    // Bootstrap is only an account-creation convenience. An existing valid user
+    // must still be able to log in if optional admin bootstrap encounters an error.
+    let bootstrapFailed = false;
+    try {
+      await ensureBootstrapAdmin(env);
+    } catch (error) {
+      bootstrapFailed = true;
+      console.error("Admin bootstrap failed during login", error);
+    }
+
     let body;
     try { body = await request.json(); } catch { return reply(request, env, { ok: false, error: "সঠিক JSON দিন" }, 400); }
     const loginId = cleanName(body.loginId, 64);
@@ -231,14 +242,91 @@ async function api(request, env) {
     if (!LOGIN_ID.test(loginId) || password.length < 8 || password.length > 128) {
       return reply(request, env, { ok: false, error: "User ID বা পাসওয়ার্ড সঠিক নয়" }, 401);
     }
-    const user = await env.DB.prepare("SELECT * FROM users WHERE login_id = ? COLLATE NOCASE").bind(loginId).first();
+
+    let user;
+    try {
+      user = await env.DB.prepare("SELECT * FROM users WHERE login_id = ? COLLATE NOCASE").bind(loginId).first();
+    } catch (error) {
+      console.error("Login user lookup failed", error);
+      return reply(request, env, {
+        ok: false,
+        code: "LOGIN_USER_LOOKUP_FAILED",
+        error: "D1 users table পড়া যাচ্ছে না। deploy-cloudflare.ps1 চালিয়ে schema verify করুন এবং Wrangler tail-এর D1 error দেখুন।",
+      }, 503);
+    }
+
     const salt = user?.password_salt || bytesToBase64(new Uint8Array(16));
-    const candidate = await hashPassword(password, salt);
-    if (!user || !sameSecret(candidate, user.password_hash) || user.status !== "active") {
+    let candidate = "";
+    try {
+      candidate = await hashPassword(password, salt);
+    } catch (error) {
+      // A manually edited or damaged salt must not become a generic HTTP 500.
+      // The configured Cloudflare admin can still recover below with the secret.
+      if (!user) throw error;
+      console.error("Stored password data is invalid for user", user.id, error);
+    }
+
+    let authenticated = Boolean(user && candidate && sameSecret(candidate, user.password_hash) && user.status === "active");
+    let recoveredAdmin = false;
+    const configuredLoginId = cleanName(env.ADMIN_LOGIN_ID, 64);
+    const configuredPassword = String(env.ADMIN_PASSWORD || "");
+    const isConfiguredAdmin = Boolean(
+      user
+      && user.role === "admin"
+      && user.status === "active"
+      && loginId.toLowerCase() === configuredLoginId.toLowerCase()
+      && configuredPassword.length >= 12,
+    );
+
+    // Cloudflare secrets are the recovery authority for the bootstrap admin.
+    // This repairs an existing admin row after a secret rotation or damaged hash,
+    // without changing any customer or non-matching admin account.
+    if (!authenticated && isConfiguredAdmin && sameSecret(password, configuredPassword)) {
+      try {
+        const recoverySalt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16)));
+        const recoveryHash = await hashPassword(configuredPassword, recoverySalt);
+        await env.DB.prepare("UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ? AND role = 'admin'")
+          .bind(recoveryHash, recoverySalt, user.id).run();
+        try {
+          await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id).run();
+        } catch (error) {
+          console.error("Old session cleanup failed during admin recovery", error);
+        }
+        authenticated = true;
+        recoveredAdmin = true;
+      } catch (error) {
+        console.error("Admin password recovery failed", error);
+        return reply(request, env, {
+          ok: false,
+          code: "ADMIN_PASSWORD_RECOVERY_FAILED",
+          error: "Cloudflare admin secret দিয়ে password repair করা যায়নি। D1 users table ও Wrangler tail error পরীক্ষা করুন।",
+        }, 503);
+      }
+    }
+
+    if (!authenticated) {
+      if (!user && bootstrapFailed && loginId.toLowerCase() === configuredLoginId.toLowerCase()) {
+        return reply(request, env, {
+          ok: false,
+          code: "ADMIN_BOOTSTRAP_FAILED",
+          error: "Admin account তৈরি করা যায়নি। D1 users table এবং Wrangler tail-এর Admin bootstrap error পরীক্ষা করুন।",
+        }, 503);
+      }
       return reply(request, env, { ok: false, error: "User ID বা পাসওয়ার্ড সঠিক নয়, অথবা access বন্ধ আছে" }, 401);
     }
-    const token = await createSession(env, user.id);
-    await activity(env, user.id, "login", "ওয়েব সেশন শুরু");
+
+    let token;
+    try {
+      token = await createSession(env, user.id);
+    } catch (error) {
+      console.error("Login session creation failed", error);
+      return reply(request, env, {
+        ok: false,
+        code: "LOGIN_SESSION_CREATE_FAILED",
+        error: "Login session সংরক্ষণ করা যাচ্ছে না। D1 sessions table ও deploy-cloudflare.ps1 পরীক্ষা করুন।",
+      }, 503);
+    }
+    await activity(env, user.id, recoveredAdmin ? "admin_password_recovered" : "login", recoveredAdmin ? "Cloudflare secret দিয়ে admin password repair" : "ওয়েব সেশন শুরু");
     return reply(request, env, { ok: true, token, user: publicUser(user) });
   }
 
@@ -401,8 +489,8 @@ async function api(request, env) {
     const target = await env.DB.prepare("SELECT id, role FROM users WHERE id = ?").bind(body.id).first();
     if (!target) return reply(request, env, { ok: false, error: "Customer পাওয়া যায়নি" }, 404);
     if (target.role !== "customer") return reply(request, env, { ok: false, error: "শুধু customer access বদলানো যাবে" }, 403);
-    await env.DB.prepare("UPDATE users SET status = ? WHERE id = ?").bind(body.status, body.id).run();
-    if (body.status === "suspended") await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(body.id).run();
+    await env.DB.prepare("UPDATE users SET status = ? WHERE id = ?").bind(body.status, target.id).run();
+    if (body.status === "suspended") await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(target.id).run();
     await activity(env, userId, "customer_access", `${body.id}:${body.status}`);
     return reply(request, env, { ok: true });
   }
