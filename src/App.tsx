@@ -4,6 +4,7 @@ import {
   File as FileIcon, FileImage, FileVideo, Folder, FolderPlus, GalleryVerticalEnd,
   HardDrive, ImagePlus, LayoutGrid, List, LoaderCircle, LockKeyhole, LogOut, Menu,
   MoreHorizontal, Plus, Search, Send, Settings, ShieldCheck, Trash2, Upload, Users, X,
+  Star, RotateCcw, KeyRound, Pencil, FolderInput,
 } from "lucide-react";
 import Login from "./components/Login";
 import Modal from "./components/Modal";
@@ -13,21 +14,24 @@ import AutoBackup from "./components/AutoBackup";
 import MediaThumb from "./components/MediaThumb";
 import { api, currentUser, getToken, setToken } from "./lib/api";
 import { decryptBytes, decryptWithKey, encryptFile, encryptFileWithKey, formatBytes } from "./lib/crypto";
-import { clearE2eeKey, e2eeKeySaved, getE2eeKey, hasE2eeKey, setupE2eeKey, unlockE2eeKey } from "./lib/e2ee";
+import { clearE2eeKey, e2eeKeySaved, getE2eeKey, hasE2eeKey, setupE2eeKey, unlockE2eeKey, saveRemoteE2ee, resetRemoteE2ee, syncE2eeFromServer } from "./lib/e2ee";
 import type { TelegramIdentity } from "./lib/telegram";
 import { hasVaultPin, setupVaultPin, verifyVaultPin } from "./lib/vault";
-import type { Activity, Album, CloudFile, Folder as FolderType, UploadProgress, User, ViewName } from "./types";
+import type { Activity, Album, CloudFile, DriveStats, Folder as FolderType, UploadProgress, User, ViewName } from "./types";
 
 const navItems: { id: ViewName; label: string; icon: typeof HardDrive }[] = [
   { id: "drive", label: "ড্রাইভ", icon: HardDrive },
   { id: "gallery", label: "গ্যালারি", icon: GalleryVerticalEnd },
   { id: "albums", label: "অ্যালবাম", icon: AlbumIcon },
   { id: "vault", label: "প্রাইভেট ভল্ট", icon: LockKeyhole },
+  { id: "favorites", label: "ফেভারিট", icon: Star },
+  { id: "trash", label: "ট্র্যাশ", icon: Trash2 },
   { id: "activity", label: "অ্যাক্টিভিটি", icon: ActivityIcon },
 ];
 
 const viewTitles: Record<ViewName, string> = {
   drive: "আমার ড্রাইভ", gallery: "গ্যালারি", albums: "ফটো অ্যালবাম", vault: "প্রাইভেট ভল্ট",
+  favorites: "ফেভারিট ফাইল", trash: "ট্র্যাশ",
   activity: "অ্যাক্টিভিটি", settings: "সেটিংস",
 };
 
@@ -64,7 +68,15 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [listMode, setListMode] = useState<"list" | "grid">("list");
   const [mobileMenu, setMobileMenu] = useState(false);
-  const [modal, setModal] = useState<"folder" | "album" | "vault" | "preview" | "album-picker" | "e2ee" | null>(null);
+  const [modal, setModal] = useState<"folder" | "album" | "vault" | "preview" | "album-picker" | "e2ee" | "e2ee-change" | "e2ee-forgot" | "rename" | "move" | "password" | null>(null);
+  const [stats, setStats] = useState<DriveStats | null>(null);
+  const [fileTarget, setFileTarget] = useState<CloudFile | null>(null);
+  const [moveFolderId, setMoveFolderId] = useState("");
+  const [e2eeCurrent, setE2eeCurrent] = useState("");
+  const [accountPassword, setAccountPassword] = useState("");
+  const [pwCurrent, setPwCurrent] = useState("");
+  const [pwNew, setPwNew] = useState("");
+  const [pwConfirm, setPwConfirm] = useState("");
   const [nameInput, setNameInput] = useState("");
   const [vaultInput, setVaultInput] = useState("");
   const [e2eeInput, setE2eeInput] = useState("");
@@ -90,13 +102,17 @@ export default function App() {
     const vault = view === "vault" ? 1 : 0;
     try {
       const params = new URLSearchParams({ vault: String(vault) });
-      if (currentFolder) params.set("folderId", currentFolder.id);
-      if (search.trim()) params.set("q", search.trim());
-      const [drive, everything] = await Promise.all([
+      if (view === "trash") params.set("trash", "1");
+      if (view === "favorites") params.set("favorites", "1");
+      if (currentFolder && (view === "drive" || view === "vault")) params.set("folderId", currentFolder.id);
+      if (search.trim() && (view === "drive" || view === "vault")) params.set("q", search.trim());
+      const [drive, everything, statsResult] = await Promise.all([
         api<{ folders: FolderType[]; files: CloudFile[] }>(`/api/drive?${params}`),
         api<{ files: CloudFile[] }>(`/api/drive?vault=${vault}&all=1`),
+        api<{ stats: DriveStats }>("/api/stats").catch(() => null),
       ]);
       setFolders(drive.folders); setFiles(drive.files); setAllFiles(everything.files);
+      if (statsResult) setStats(statsResult.stats);
     } catch (reason) { notify(reason instanceof Error ? reason.message : "ড্রাইভ লোড হয়নি", "error"); }
     finally { setLoading(false); }
   }, [user, view, currentFolder, search, notify]);
@@ -115,6 +131,11 @@ export default function App() {
 
   useEffect(() => {
     if (!user) return;
+    void syncE2eeFromServer();
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
     void import("./lib/telegram").then(async (telegram) => {
       const remote = await telegram.restoreFromServer();
       if (remote) return remote;
@@ -122,7 +143,7 @@ export default function App() {
     }).then(setIdentity);
   }, [user]);
 
-  useEffect(() => { if (user && (view === "drive" || view === "vault")) void refreshDrive(); }, [user, view, currentFolder, refreshDrive]);
+  useEffect(() => { if (user && ["drive", "vault", "favorites", "trash"].includes(view)) void refreshDrive(); }, [user, view, currentFolder, refreshDrive]);
   useEffect(() => { if (user && view === "gallery") { const vault = 0; void api<{ files: CloudFile[] }>(`/api/drive?vault=${vault}&all=1`).then((result) => setAllFiles(result.files)).catch((reason) => notify(reason.message, "error")); } }, [user, view, notify]);
   useEffect(() => { if (user && view === "albums") void loadAlbums(); }, [user, view, loadAlbums]);
   useEffect(() => { if (user && view === "activity") void api<{ activities: Activity[] }>("/api/activity").then((result) => setActivities(result.activities)).catch((reason) => notify(reason.message, "error")); }, [user, view, notify]);
@@ -156,11 +177,13 @@ export default function App() {
     try {
       if (hasE2eeKey()) {
         if (!(await unlockE2eeKey(e2eeInput))) { notify("Encryption Key মিলছে না। Account-এর আসল key দিন।", "error"); return; }
+        await saveRemoteE2ee(e2eeInput, e2eeInput);
         notify("End-to-end এনক্রিপশন আনলক হয়েছে");
       } else {
         if (e2eeInput !== e2eeConfirm) { notify("দুই key মিলছে না", "error"); return; }
         await setupE2eeKey(e2eeInput);
-        notify("End-to-end এনক্রিপশন চালু হয়েছে");
+        await saveRemoteE2ee(e2eeInput);
+        notify("End-to-end এনক্রিপশন চালু হয়েছে—key আপনার account-এ সংরক্ষিত, সব ডিভাইসে auto-unlock হবে");
       }
       setE2eeInput(""); setE2eeConfirm(""); setModal(null);
     } catch (reason) { notify(reason instanceof Error ? reason.message : "Encryption Key সেট হয়নি", "error"); }
@@ -290,14 +313,87 @@ export default function App() {
   }
 
   async function removeFile(file: CloudFile) {
-    if (!window.confirm(`“${file.name}” TeleCloud ও Telegram Saved Messages থেকে মুছে ফেলবেন?`)) return;
+    if (view === "trash") { await deletePermanent(file); return; }
+    if (!window.confirm(`“${file.name}” Trash-এ পাঠাবেন? Trash থেকে restore বা permanently delete করতে পারবেন।`)) return;
+    try {
+      await api(`/api/files?id=${file.id}`, { method: "DELETE" });
+      closeModal(); notify("ফাইল Trash-এ গেছে"); await refreshDrive();
+      if (selectedAlbum) await openAlbum(selectedAlbum);
+    } catch (reason) { notify(reason instanceof Error ? reason.message : "ফাইল Trash-এ যায়নি", "error"); }
+  }
+
+  async function deletePermanent(file: CloudFile) {
+    if (!window.confirm(`“${file.name}” permanently মুছে ফেলবেন? Telegram Saved Messages থেকেও মুছে যাবে—এটা আর ফেরত পাওয়া যাবে না।`)) return;
     try {
       const { deleteFromSavedMessages } = await import("./lib/telegram");
-      await deleteFromSavedMessages(file.tg_message_id);
-      await api(`/api/files?id=${file.id}`, { method: "DELETE" });
-      closeModal(); notify("ফাইল মুছে ফেলা হয়েছে"); await refreshDrive();
-      if (selectedAlbum) await openAlbum(selectedAlbum);
+      await deleteFromSavedMessages(file.tg_message_id).catch(() => undefined);
+      await api(`/api/files?id=${file.id}&permanent=1`, { method: "DELETE" });
+      closeModal(); notify("ফাইল permanently মুছে ফেলা হয়েছে"); await refreshDrive();
     } catch (reason) { notify(reason instanceof Error ? reason.message : "ফাইল মোছা যায়নি", "error"); }
+  }
+
+  async function restoreFile(file: CloudFile) {
+    try {
+      await api("/api/files", { method: "PATCH", body: JSON.stringify({ id: file.id, restore: true }) });
+      notify("ফাইল restore হয়েছে"); await refreshDrive();
+    } catch (reason) { notify(reason instanceof Error ? reason.message : "Restore হয়নি", "error"); }
+  }
+
+  async function toggleFavorite(file: CloudFile) {
+    try {
+      await api("/api/files", { method: "PATCH", body: JSON.stringify({ id: file.id, favorite: file.is_favorite ? 0 : 1 }) });
+      await refreshDrive();
+    } catch (reason) { notify(reason instanceof Error ? reason.message : "Favorite বদলানো যায়নি", "error"); }
+  }
+
+  async function renameFile(event: FormEvent) {
+    event.preventDefault();
+    if (!fileTarget) return;
+    try {
+      await api("/api/files", { method: "PATCH", body: JSON.stringify({ id: fileTarget.id, name: nameInput }) });
+      setNameInput(""); setFileTarget(null); setModal(null); notify("নাম বদলানো হয়েছে"); await refreshDrive();
+    } catch (reason) { notify(reason instanceof Error ? reason.message : "নাম বদলানো যায়নি", "error"); }
+  }
+
+  async function moveFile(event: FormEvent) {
+    event.preventDefault();
+    if (!fileTarget) return;
+    try {
+      await api("/api/files", { method: "PATCH", body: JSON.stringify({ id: fileTarget.id, folderId: moveFolderId || null }) });
+      setFileTarget(null); setMoveFolderId(""); setModal(null); notify("ফাইল move হয়েছে"); await refreshDrive();
+    } catch (reason) { notify(reason instanceof Error ? reason.message : "Move করা যায়নি", "error"); }
+  }
+
+  async function changeE2eeKey(event: FormEvent) {
+    event.preventDefault();
+    if (e2eeInput.length < 8) { notify("নতুন key কমপক্ষে ৮ অক্ষর দিন", "error"); return; }
+    if (e2eeInput !== e2eeConfirm) { notify("দুই key মিলছে না", "error"); return; }
+    try {
+      if (hasE2eeKey() && !(await unlockE2eeKey(e2eeCurrent))) { notify("বর্তমান key সঠিক নয়", "error"); return; }
+      await setupE2eeKey(e2eeInput);
+      await saveRemoteE2ee(e2eeInput, e2eeCurrent);
+      setE2eeInput(""); setE2eeConfirm(""); setE2eeCurrent(""); setModal(null);
+      notify("Encryption Key বদলানো হয়েছে। মনে রাখুন: নতুন key দিয়ে encrypt হওয়া আগের ফাইলগুলো আর পুরনো key ছাড়া খুলবে না।", "error");
+    } catch (reason) { notify(reason instanceof Error ? reason.message : "Key বদলানো যায়নি", "error"); }
+  }
+
+  async function forgotE2eeKey(event: FormEvent) {
+    event.preventDefault();
+    try {
+      await resetRemoteE2ee(accountPassword);
+      setAccountPassword(""); setModal(null);
+      notify("পুরনো Encryption Key মুছে ফেলা হয়েছে। এখন নতুন key তৈরি করুন। পুরনো key-র encrypted ফাইলগুলো পুরনো key ছাড়া খোলা যাবে না।", "error");
+    } catch (reason) { notify(reason instanceof Error ? reason.message : "Reset হয়নি", "error"); }
+  }
+
+  async function changePassword(event: FormEvent) {
+    event.preventDefault();
+    if (pwNew !== pwConfirm) { notify("দুই পাসওয়ার্ড মিলছে না", "error"); return; }
+    try {
+      await api("/api/auth/change-password", { method: "POST", body: JSON.stringify({ currentPassword: pwCurrent, newPassword: pwNew }) });
+      setPwCurrent(""); setPwNew(""); setPwConfirm(""); setModal(null);
+      notify("পাসওয়ার্ড বদলানো হয়েছে। অন্য ডিভাইসের session বাতিল হয়েছে।");
+    } catch (reason) { notify(reason instanceof Error ? reason.message : "পাসওয়ার্ড বদলানো যায়নি", "error"); }
   }
 
   async function logout() {
@@ -308,7 +404,11 @@ export default function App() {
     setToken(""); setUser(null); setIdentity(null); setView("drive");
   }
 
-  if (checking) return <div className="app-loading"><Cloud size={30} /><LoaderCircle className="spin" size={22} /><span>নিরাপদ সেশন যাচাই হচ্ছে</span></div>;
+  if (checking) return <div className="app-loading">
+<Cloud size={30} />
+<LoaderCircle className="spin" size={22} />
+<span>নিরাপদ সেশন যাচাই হচ্ছে</span>
+</div>;
   if (!user) return <Login onLogin={setUser} />;
 
   const mediaFiles = allFiles.filter((file) => file.mime_type.startsWith("image/") || file.mime_type.startsWith("video/"));
@@ -318,64 +418,446 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobileMenu ? "mobile-open" : ""}`}>
-        <div className="sidebar-top"><div className="brand"><img className="brand-logo" src="/telecloud-logo.png" alt="TeleCloud logo" width={36} height={36} /><span>TeleCloud</span></div><button className="icon-button mobile-close" type="button" onClick={() => setMobileMenu(false)} aria-label="মেনু বন্ধ করুন"><X size={20} /></button></div>
-        <button type="button" className="primary-button new-upload" onClick={() => fileInput.current?.click()}><Plus size={19} /> নতুন আপলোড</button>
+        <div className="sidebar-top">
+<div className="brand">
+<img className="brand-logo" src="/telecloud-logo.png" alt="TeleCloud logo" width={36} height={36} />
+<span>TeleCloud</span>
+</div>
+<button className="icon-button mobile-close" type="button" onClick={() => setMobileMenu(false)} aria-label="মেনু বন্ধ করুন">
+<X size={20} />
+</button>
+</div>
+        <button type="button" className="primary-button new-upload" onClick={() => fileInput.current?.click()}>
+<Plus size={19} /> নতুন আপলোড</button>
         <nav className="main-nav" aria-label="প্রধান নেভিগেশন">
           <span className="nav-caption">WORKSPACE</span>
-          {navItems.map((item) => <button key={item.id} type="button" className={view === item.id ? "active" : ""} onClick={() => selectView(item.id)}><item.icon size={19} /><span>{item.label}</span>{item.id === "vault" && <ShieldCheck className="nav-end" size={15} />}</button>)}
+          {navItems.map((item) => <button key={item.id} type="button" className={view === item.id ? "active" : ""} onClick={() => selectView(item.id)}>
+<item.icon size={19} />
+<span>{item.label}</span>{item.id === "vault" && <ShieldCheck className="nav-end" size={15} />}</button>)}
           <span className="nav-caption second">ACCOUNT</span>
-          <button type="button" className={view === "settings" ? "active" : ""} onClick={() => selectView("settings")}><Settings size={19} /><span>সেটিংস</span></button>
+          <button type="button" className={view === "settings" ? "active" : ""} onClick={() => selectView("settings")}>
+<Settings size={19} />
+<span>সেটিংস</span>
+</button>
         </nav>
-        <div className="telegram-mini"><span className={`mini-icon ${identity ? "connected" : ""}`}><Send size={18} /></span><div><strong>{identity ? "Saved Messages" : "Telegram সংযোগ নেই"}</strong><span>{identity ? "ব্যাকআপ প্রস্তুত" : "সেটিংস থেকে সংযোগ করুন"}</span></div><span className={`live-dot ${identity ? "" : "offline"}`} /></div>
-        <div className="sidebar-profile"><span className="profile-avatar">{user.displayName.charAt(0).toUpperCase()}</span><div><strong>{user.displayName}</strong><span>{user.loginId}</span></div><button className="icon-button" type="button" onClick={logout} aria-label="লগআউট"><LogOut size={18} /></button></div>
+        <div className="telegram-mini">
+<span className={`mini-icon ${identity ? "connected" : ""}`}>
+<Send size={18} />
+</span>
+<div>
+<strong>{identity ? "Saved Messages" : "Telegram সংযোগ নেই"}</strong>
+<span>{identity ? "ব্যাকআপ প্রস্তুত" : "সেটিংস থেকে সংযোগ করুন"}</span>
+</div>
+<span className={`live-dot ${identity ? "" : "offline"}`} />
+</div>
+        <div className="sidebar-profile">
+<span className="profile-avatar">{user.displayName.charAt(0).toUpperCase()}</span>
+<div>
+<strong>{user.displayName}</strong>
+<span>{user.loginId}</span>
+</div>
+<button className="icon-button" type="button" onClick={logout} aria-label="লগআউট">
+<LogOut size={18} />
+</button>
+</div>
       </aside>
       {mobileMenu && <button className="sidebar-scrim" aria-label="মেনু বন্ধ করুন" onClick={() => setMobileMenu(false)} />}
 
       <main className="workspace">
         <header className="topbar">
-          <button className="icon-button menu-button" type="button" onClick={() => setMobileMenu(true)} aria-label="মেনু খুলুন"><Menu size={21} /></button>
-          <div className="breadcrumbs"><span>TeleCloud</span><ChevronRight size={14} /><strong>{currentTitle}</strong></div>
-          {(view === "drive" || view === "vault") && <form className="search-box" onSubmit={(event) => { event.preventDefault(); void refreshDrive(); }}><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ফাইল খুঁজুন" aria-label="ফাইল খুঁজুন" />{search && <button type="button" onClick={() => setSearch("")} aria-label="সার্চ মুছুন"><X size={15} /></button>}</form>}
-          <span className="topbar-role">{user.role === "admin" ? <><Users size={15} /> ADMIN</> : "CUSTOMER"}</span>
+          <button className="icon-button menu-button" type="button" onClick={() => setMobileMenu(true)} aria-label="মেনু খুলুন">
+<Menu size={21} />
+</button>
+          <div className="breadcrumbs">
+<span>TeleCloud</span>
+<ChevronRight size={14} />
+<strong>{currentTitle}</strong>
+</div>
+          {(view === "drive" || view === "vault") && <form className="search-box" onSubmit={(event) => { event.preventDefault(); void refreshDrive(); }}>
+<Search size={17} />
+<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ফাইল খুঁজুন" aria-label="ফাইল খুঁজুন" />{search && <button type="button" onClick={() => setSearch("")} aria-label="সার্চ মুছুন">
+<X size={15} />
+</button>}</form>}
+          <span className="topbar-role">{user.role === "admin" ? <>
+<Users size={15} /> ADMIN</> : "CUSTOMER"}</span>
         </header>
 
         <div className="workspace-content">
-          <section className="page-heading"><div><span className="section-index">{view === "vault" ? "VAULT • AES-256-GCM" : "END-TO-END ENCRYPTED"}</span><h1>{currentTitle}</h1><p>{view === "drive" ? "প্রতিটি ফাইল আপনার ডিভাইসে encrypt হয়ে Telegram-এ যায়—Telegram শুধু ciphertext দেখতে পায়, আসল ফাইল খোলা যায় শুধু এই অ্যাপে।" : view === "gallery" ? "Saved Messages-এ থাকা ছবি ও ভিডিও—decrypt হয়ে এক নজরে।" : view === "albums" ? "ছবি সাজান নিজের মতো করে।" : view === "vault" ? "Vault PIN-এর অতিরিক্ত লক—AES-256-GCM দিয়ে encrypt হয়ে Telegram-এ যায়।" : view === "activity" ? "আপনার অ্যাকাউন্টের সাম্প্রতিক কাজ।" : "সংযোগ, ব্যাকআপ, এনক্রিপশন ও customer access নিয়ন্ত্রণ করুন।"}</p></div>
-            {(view === "drive" || view === "vault") && <div className="heading-actions"><button className="secondary-button" type="button" onClick={() => setModal("folder")}><FolderPlus size={18} /> ফোল্ডার</button><button className="primary-button" type="button" onClick={() => fileInput.current?.click()}><Upload size={18} /> আপলোড</button></div>}
-            {view === "albums" && !selectedAlbum && <button className="primary-button" type="button" onClick={() => setModal("album")}><Plus size={18} /> নতুন অ্যালবাম</button>}
-            {selectedAlbum && <div className="heading-actions"><button className="secondary-button" type="button" onClick={() => setSelectedAlbum(null)}><ArrowLeft size={17} /> সব অ্যালবাম</button><button className="primary-button" type="button" onClick={() => setModal("album-picker")}><ImagePlus size={17} /> ছবি যোগ</button></div>}
+          <section className="page-heading">
+<div>
+<span className="section-index">{view === "vault" ? "VAULT • AES-256-GCM" : "END-TO-END ENCRYPTED"}</span>
+<h1>{currentTitle}</h1>
+<p>{view === "drive" ? "প্রতিটি ফাইল আপনার ডিভাইসে encrypt হয়ে Telegram-এ যায়—Telegram শুধু ciphertext দেখতে পায়, আসল ফাইল খোলা যায় শুধু এই অ্যাপে।" : view === "gallery" ? "Saved Messages-এ থাকা ছবি ও ভিডিও—decrypt হয়ে এক নজরে।" : view === "albums" ? "ছবি সাজান নিজের মতো করে।" : view === "vault" ? "Vault PIN-এর অতিরিক্ত লক—AES-256-GCM দিয়ে encrypt হয়ে Telegram-এ যায়।" : view === "favorites" ? "স্টার দেওয়া ফাইলগুলো এক জায়গায়।" : view === "trash" ? "মোছা ফাইল এখানে থাকে—restore করুন বা permanently delete করুন।" : view === "activity" ? "আপনার অ্যাকাউন্টের সাম্প্রতিক কাজ।" : "সংযোগ, ব্যাকআপ, এনক্রিপশন ও customer access নিয়ন্ত্রণ করুন।"}</p>
+</div>
+            {(view === "drive" || view === "vault") && <div className="heading-actions">
+<button className="secondary-button" type="button" onClick={() => setModal("folder")}>
+<FolderPlus size={18} /> ফোল্ডার</button>
+<button className="primary-button" type="button" onClick={() => fileInput.current?.click()}>
+<Upload size={18} /> আপলোড</button>
+</div>}
+            {view === "albums" && !selectedAlbum && <button className="primary-button" type="button" onClick={() => setModal("album")}>
+<Plus size={18} /> নতুন অ্যালবাম</button>}
+            {selectedAlbum && <div className="heading-actions">
+<button className="secondary-button" type="button" onClick={() => setSelectedAlbum(null)}>
+<ArrowLeft size={17} /> সব অ্যালবাম</button>
+<button className="primary-button" type="button" onClick={() => setModal("album-picker")}>
+<ImagePlus size={17} /> ছবি যোগ</button>
+</div>}
           </section>
 
-          {(view === "drive" || view === "vault") && <>
-            <section className="stats-strip" aria-label="ড্রাইভের পরিসংখ্যান"><div><span>মোট ফাইল</span><strong>{allFiles.length.toLocaleString("bn-BD")}</strong><small>{view === "vault" ? "vault items" : "সব encrypted"}</small></div><div><span>ব্যবহৃত স্টোরেজ</span><strong>{formatBytes(usedBytes)}</strong><small>Telegram-এ ciphertext</small></div><div className="storage-status-stat"><span>ব্যাকআপ গন্তব্য</span><strong><Send size={20} /> Saved Messages</strong><small><i className={`live-dot ${identity ? "" : "offline"}`} />{identity ? "সংযুক্ত ও প্রস্তুত" : "Telegram সংযোগ প্রয়োজন"}</small></div></section>
-            {upload && <section className={`upload-progress ${upload.state}`}><span className="upload-file-icon">{upload.state === "done" ? <ShieldCheck size={20} /> : <Upload size={20} />}</span><div className="upload-info"><div><strong>{upload.name}</strong><span>{upload.state === "encrypting" ? "Encrypt হচ্ছে" : upload.state === "saving" ? "তথ্য সেভ হচ্ছে" : upload.state === "done" ? "সম্পন্ন" : upload.state === "error" ? upload.message : `${upload.percent}%`}</span></div><div className="progress-track"><span style={{ width: `${upload.percent}%` }} /></div></div></section>}
-            {!currentFolder && !search && folders.length > 0 && <section className="content-section"><div className="section-heading"><h2>ফোল্ডার</h2><span>{folders.length}টি</span></div><div className="folder-grid">{folders.map((folder) => <div className="folder-item" key={folder.id}><button type="button" className="folder-open" onClick={() => setCurrentFolder(folder)}><Folder size={26} fill="currentColor" /><span><strong>{folder.name}</strong><small>ফোল্ডার খুলুন</small></span></button><button type="button" className="icon-button" onClick={() => removeFolder(folder)} aria-label={`${folder.name} মুছুন`}><Trash2 size={16} /></button></div>)}</div></section>}
-            <section className="content-section files-section"><div className="section-heading"><h2>{search ? `“${search}” এর ফলাফল` : "ফাইল"}</h2><div className="view-toggle"><button type="button" className={listMode === "list" ? "active" : ""} onClick={() => setListMode("list")} aria-label="লিস্ট ভিউ"><List size={17} /></button><button type="button" className={listMode === "grid" ? "active" : ""} onClick={() => setListMode("grid")} aria-label="গ্রিড ভিউ"><LayoutGrid size={17} /></button></div></div>
-              {loading ? <div className="loading-rows"><span /><span /><span /></div> : files.length === 0 ? <div className="empty-state"><span><Cloud size={34} /></span><h3>{search ? "কোনো ফাইল মিলেনি" : "এখনো কোনো ফাইল নেই"}</h3><p>{search ? "অন্য নাম দিয়ে খুঁজে দেখুন।" : "প্রথম ফাইলটি আপলোড করলে সেটি আপনার Saved Messages-এ ব্যাকআপ হবে।"}</p>{!search && <button className="secondary-button" type="button" onClick={() => fileInput.current?.click()}><Upload size={17} /> ফাইল নির্বাচন</button>}</div> : listMode === "list" ? <div className="file-table"><div className="file-table-head"><span>নাম</span><span>সাইজ</span><span>তারিখ</span><span>অ্যাকশন</span></div>{files.map((file) => <div className="file-row" key={file.id}><button type="button" className="file-name" onClick={() => openPreview(file)}><span className="file-type">{fileIcon(file)}</span><span><strong>{file.name}</strong><small>{file.is_encrypted ? "Vault • AES-256-GCM" : file.enc_iv ? "E2E encrypted • AES-256-GCM" : file.mime_type}</small></span></button><span>{formatBytes(file.size_bytes)}</span><span>{new Date(file.created_at * 1000).toLocaleDateString("bn-BD")}</span><div className="file-actions"><button type="button" className="icon-button" onClick={() => downloadFile(file)} aria-label={`${file.name} ডাউনলোড`}><Download size={17} /></button><button type="button" className="icon-button" onClick={() => removeFile(file)} aria-label={`${file.name} মুছুন`}><Trash2 size={17} /></button></div></div>)}</div> : <div className="file-grid">{files.map((file) => <div className="file-grid-item" key={file.id}><button type="button" onClick={() => openPreview(file)}><span className="file-type">{fileIcon(file)}</span><strong>{file.name}</strong><small>{formatBytes(file.size_bytes)}</small></button><button type="button" className="icon-button" onClick={() => downloadFile(file)} aria-label={`${file.name} ডাউনলোড`}><Download size={17} /></button></div>)}</div>}
+          {["drive", "vault", "favorites", "trash"].includes(view) && <>
+            <section className="stats-strip" aria-label="ড্রাইভের পরিসংখ্যান">
+<div>
+<span>মোট ফাইল</span>
+<strong>{allFiles.length.toLocaleString("bn-BD")}</strong>
+<small>{view === "vault" ? "vault items" : "সব encrypted"}</small>
+</div>
+<div>
+<span>ব্যবহৃত স্টোরেজ</span>
+<strong>{formatBytes(usedBytes)}</strong>
+<small>Telegram-এ ciphertext</small>
+</div>
+<div>
+<span>ফেভারিট</span>
+<strong>{(stats?.favorites ?? 0).toLocaleString("bn-BD")}</strong>
+<small>স্টার দেওয়া</small>
+</div>
+<div>
+<span>ট্র্যাশে</span>
+<strong>{(stats?.trash ?? 0).toLocaleString("bn-BD")}</strong>
+<small>{formatBytes(stats?.trashBytes ?? 0)}</small>
+</div>
+<div className="storage-status-stat">
+<span>ব্যাকআপ গন্তব্য</span>
+<strong>
+<Send size={20} /> Saved Messages</strong>
+<small>
+<i className={`live-dot ${identity ? "" : "offline"}`} />{identity ? "সংযুক্ত ও প্রস্তুত" : "Telegram সংযোগ প্রয়োজন"}</small>
+</div>
+</section>
+            {upload && <section className={`upload-progress ${upload.state}`}>
+<span className="upload-file-icon">{upload.state === "done" ? <ShieldCheck size={20} /> : <Upload size={20} />}</span>
+<div className="upload-info">
+<div>
+<strong>{upload.name}</strong>
+<span>{upload.state === "encrypting" ? "Encrypt হচ্ছে" : upload.state === "saving" ? "তথ্য সেভ হচ্ছে" : upload.state === "done" ? "সম্পন্ন" : upload.state === "error" ? upload.message : `${upload.percent}%`}</span>
+</div>
+<div className="progress-track">
+<span style={{ width: `${upload.percent}%` }} />
+</div>
+</div>
+</section>}
+            {(view === "drive" || view === "vault") && !currentFolder && !search && folders.length > 0 && <section className="content-section">
+<div className="section-heading">
+<h2>ফোল্ডার</h2>
+<span>{folders.length}টি</span>
+</div>
+<div className="folder-grid">{folders.map((folder) => <div className="folder-item" key={folder.id}>
+<button type="button" className="folder-open" onClick={() => setCurrentFolder(folder)}>
+<Folder size={26} fill="currentColor" />
+<span>
+<strong>{folder.name}</strong>
+<small>ফোল্ডার খুলুন</small>
+</span>
+</button>
+<button type="button" className="icon-button" onClick={() => removeFolder(folder)} aria-label={`${folder.name} মুছুন`}>
+<Trash2 size={16} />
+</button>
+</div>)}</div>
+</section>}
+            <section className="content-section files-section">
+<div className="section-heading">
+<h2>{search ? `“${search}” এর ফলাফল` : view === "trash" ? "Trash-এর ফাইল" : view === "favorites" ? "স্টার দেওয়া ফাইল" : "ফাইল"}</h2>
+<div className="view-toggle">
+<button type="button" className={listMode === "list" ? "active" : ""} onClick={() => setListMode("list")} aria-label="লিস্ট ভিউ">
+<List size={17} />
+</button>
+<button type="button" className={listMode === "grid" ? "active" : ""} onClick={() => setListMode("grid")} aria-label="গ্রিড ভিউ">
+<LayoutGrid size={17} />
+</button>
+</div>
+</div>
+              {loading ? <div className="loading-rows">
+<span />
+<span />
+<span />
+</div> : files.length === 0 ? <div className="empty-state">
+<span>
+<Cloud size={34} />
+</span>
+<h3>{search ? "কোনো ফাইল মিলেনি" : "এখনো কোনো ফাইল নেই"}</h3>
+<p>{search ? "অন্য নাম দিয়ে খুঁজে দেখুন।" : "প্রথম ফাইলটি আপলোড করলে সেটি আপনার Saved Messages-এ ব্যাকআপ হবে।"}</p>{!search && (view === "drive" || view === "vault") && <button className="secondary-button" type="button" onClick={() => fileInput.current?.click()}>
+<Upload size={17} /> ফাইল নির্বাচন</button>}</div> : listMode === "list" ? <div className="file-table">
+<div className="file-table-head">
+<span>নাম</span>
+<span>সাইজ</span>
+<span>তারিখ</span>
+<span>অ্যাকশন</span>
+</div>{files.map((file) => <div className="file-row" key={file.id}>
+<button type="button" className="file-name" onClick={() => openPreview(file)}>
+<span className="file-type">{fileIcon(file)}</span>
+<span>
+<strong>{file.name}</strong>
+<small>{file.is_encrypted ? "Vault • AES-256-GCM" : file.enc_iv ? "E2E encrypted • AES-256-GCM" : file.mime_type}</small>
+</span>
+</button>
+<span>{formatBytes(file.size_bytes)}</span>
+<span>{new Date(file.created_at * 1000).toLocaleDateString("bn-BD")}</span>
+<div className="file-actions">{view === "trash" ? <>
+<button type="button" className="icon-button" onClick={() => restoreFile(file)} aria-label={`${file.name} restore`}>
+<RotateCcw size={17} />
+</button>
+<button type="button" className="icon-button danger-text" onClick={() => deletePermanent(file)} aria-label={`${file.name} permanently মুছুন`}>
+<Trash2 size={17} />
+</button>
+</> : <>
+<button type="button" className={`icon-button ${file.is_favorite ? "favorite-active" : ""}`} onClick={() => toggleFavorite(file)} aria-label={`${file.name} favorite`}>
+<Star size={17} fill={file.is_favorite ? "currentColor" : "none"} />
+</button>
+<button type="button" className="icon-button" onClick={() => { setFileTarget(file); setNameInput(file.name); setModal("rename"); }} aria-label={`${file.name} rename`}>
+<Pencil size={16} />
+</button>
+<button type="button" className="icon-button" onClick={() => { setFileTarget(file); setMoveFolderId(file.folder_id || ""); setModal("move"); }} aria-label={`${file.name} move`}>
+<FolderInput size={16} />
+</button>
+<button type="button" className="icon-button" onClick={() => downloadFile(file)} aria-label={`${file.name} ডাউনলোড`}>
+<Download size={17} />
+</button>
+<button type="button" className="icon-button" onClick={() => removeFile(file)} aria-label={`${file.name} মুছুন`}>
+<Trash2 size={17} />
+</button>
+</>}</div>
+</div>)}</div> : <div className="file-grid">{files.map((file) => <div className="file-grid-item" key={file.id}>
+<button type="button" onClick={() => openPreview(file)}>
+<span className="file-type">{fileIcon(file)}</span>
+<strong>{file.name}</strong>
+<small>{formatBytes(file.size_bytes)}</small>
+</button>
+<button type="button" className={`icon-button ${file.is_favorite ? "favorite-active" : ""}`} onClick={() => toggleFavorite(file)} aria-label={`${file.name} favorite`}>
+<Star size={16} fill={file.is_favorite ? "currentColor" : "none"} />
+</button>
+<button type="button" className="icon-button" onClick={() => downloadFile(file)} aria-label={`${file.name} ডাউনলোড`}>
+<Download size={17} />
+</button>
+</div>)}</div>}
             </section>
           </>}
 
-          {view === "gallery" && <section className="content-section"><div className="section-heading"><h2>সব মিডিয়া</h2><span>{mediaFiles.length}টি</span></div>{mediaFiles.length ? <div className="gallery-grid">{mediaFiles.map((file) => <MediaThumb key={file.id} file={file} onClick={() => openPreview(file)} resolveData={resolveThumbData} />)}</div> : <div className="empty-state"><GalleryVerticalEnd size={36} /><h3>গ্যালারি এখনো খালি</h3><p>Drive থেকে ছবি বা ভিডিও আপলোড করুন।</p><button className="primary-button" type="button" onClick={() => fileInput.current?.click()}><Upload size={17} /> মিডিয়া আপলোড</button></div>}</section>}
+          {view === "gallery" && <section className="content-section">
+<div className="section-heading">
+<h2>সব মিডিয়া</h2>
+<span>{mediaFiles.length}টি</span>
+</div>{mediaFiles.length ? <div className="gallery-grid">{mediaFiles.map((file) => <MediaThumb key={file.id} file={file} onClick={() => openPreview(file)} resolveData={resolveThumbData} />)}</div> : <div className="empty-state">
+<GalleryVerticalEnd size={36} />
+<h3>গ্যালারি এখনো খালি</h3>
+<p>Drive থেকে ছবি বা ভিডিও আপলোড করুন।</p>
+<button className="primary-button" type="button" onClick={() => fileInput.current?.click()}>
+<Upload size={17} /> মিডিয়া আপলোড</button>
+</div>}</section>}
 
-          {view === "albums" && (selectedAlbum ? <section className="content-section">{albumPhotos.length ? <div className="gallery-grid">{albumPhotos.map((file) => <MediaThumb key={file.id} file={file} onClick={() => openPreview(file)} resolveData={resolveThumbData} />)}</div> : <div className="empty-state"><ImagePlus size={36} /><h3>অ্যালবামে ছবি নেই</h3><p>গ্যালারির ছবি থেকে এই অ্যালবামে যোগ করুন।</p><button className="primary-button" type="button" onClick={() => setModal("album-picker")}><Plus size={17} /> ছবি যোগ করুন</button></div>}</section> : albums.length ? <div className="album-grid">{albums.map((album) => <button className="album-cover" type="button" key={album.id} onClick={() => openAlbum(album)}><span className="album-art"><AlbumIcon size={35} /></span><strong>{album.name}</strong><small>{new Date(album.created_at * 1000).toLocaleDateString("bn-BD")}</small></button>)}</div> : <div className="empty-state"><AlbumIcon size={36} /><h3>প্রথম অ্যালবাম তৈরি করুন</h3><p>ভ্রমণ, পরিবার বা কাজের ছবি আলাদা করে সাজান।</p><button className="primary-button" type="button" onClick={() => setModal("album")}><Plus size={17} /> অ্যালবাম তৈরি</button></div>)}
+          {view === "albums" && (selectedAlbum ? <section className="content-section">{albumPhotos.length ? <div className="gallery-grid">{albumPhotos.map((file) => <MediaThumb key={file.id} file={file} onClick={() => openPreview(file)} resolveData={resolveThumbData} />)}</div> : <div className="empty-state">
+<ImagePlus size={36} />
+<h3>অ্যালবামে ছবি নেই</h3>
+<p>গ্যালারির ছবি থেকে এই অ্যালবামে যোগ করুন।</p>
+<button className="primary-button" type="button" onClick={() => setModal("album-picker")}>
+<Plus size={17} /> ছবি যোগ করুন</button>
+</div>}</section> : albums.length ? <div className="album-grid">{albums.map((album) => <button className="album-cover" type="button" key={album.id} onClick={() => openAlbum(album)}>
+<span className="album-art">
+<AlbumIcon size={35} />
+</span>
+<strong>{album.name}</strong>
+<small>{new Date(album.created_at * 1000).toLocaleDateString("bn-BD")}</small>
+</button>)}</div> : <div className="empty-state">
+<AlbumIcon size={36} />
+<h3>প্রথম অ্যালবাম তৈরি করুন</h3>
+<p>ভ্রমণ, পরিবার বা কাজের ছবি আলাদা করে সাজান।</p>
+<button className="primary-button" type="button" onClick={() => setModal("album")}>
+<Plus size={17} /> অ্যালবাম তৈরি</button>
+</div>)}
 
-          {view === "activity" && <section className="activity-list">{activities.length ? activities.map((item) => <div className="activity-row" key={item.id}><span className="activity-dot" /><div><strong>{activityText(item)}</strong><p>{item.detail}</p></div><time>{new Date(item.created_at * 1000).toLocaleString("bn-BD")}</time></div>) : <div className="empty-state"><ActivityIcon size={35} /><h3>এখনো অ্যাক্টিভিটি নেই</h3></div>}</section>}
+          {view === "activity" && <section className="activity-list">{activities.length ? activities.map((item) => <div className="activity-row" key={item.id}>
+<span className="activity-dot" />
+<div>
+<strong>{activityText(item)}</strong>
+<p>{item.detail}</p>
+</div>
+<time>{new Date(item.created_at * 1000).toLocaleString("bn-BD")}</time>
+</div>) : <div className="empty-state">
+<ActivityIcon size={35} />
+<h3>এখনো অ্যাক্টিভিটি নেই</h3>
+</div>}</section>}
 
-          {view === "settings" && <div className="settings-layout"><Suspense fallback={<section className="settings-section"><LoaderCircle className="spin" size={24} /></section>}><TelegramSettings identity={identity} onIdentity={setIdentity} notify={notify} /></Suspense><AutoBackup enabled={Boolean(identity)} onFiles={uploadFiles} notify={notify} /><section className="settings-section"><div className="settings-heading"><div><span className="section-index">END-TO-END ENCRYPTED</span><h3>ফাইল এনক্রিপশন</h3><p>সব আপলোড AES-256-GCM encrypt হয়ে Telegram-এ যায়—Telegram-এ ফাইলের নাম বা content পৌঁছায় না, শুধু ciphertext। Decrypt হয় শুধু এই অ্যাপে। Key এই ডিভাইসে থাকে ও লগআউটে মুছে যায়; নতুন ডিভাইসে একই key দিলে আগের ফাইল খোলা যাবে। Key ভুলে গেলে encrypted ফাইল আর ফেরত পাওয়া যাবে না।</p></div><span className={`connection-check ${e2eeKeySaved() ? "" : "muted"}`}><ShieldCheck size={21} /></span></div><div className="sync-control"><div><strong>{hasE2eeKey() ? (e2eeKeySaved() ? "এনক্রিপশন চালু আছে" : "এই ডিভাইসে key নেই") : "এনক্রিপশন এখনো সেট হয়নি"}</strong><span>{hasE2eeKey() ? (e2eeKeySaved() ? "এই ডিভাইসে key সংরক্ষিত আছে" : "আগের ফাইল খুলতে একই key দিন") : "প্রথম আপলোডের আগে key তৈরি হবে"}</span></div>{hasE2eeKey() && !e2eeKeySaved() && <button className="secondary-button" type="button" onClick={() => { setE2eeInput(""); setE2eeConfirm(""); setModal("e2ee"); }}><LockKeyhole size={17} /> Key দিন</button>}</div></section>{user.role === "admin" && <AdminPanel notify={notify} />}<section className="settings-section session-section"><div><span className="section-index">SESSION</span><h3>{user.displayName}</h3><p>{user.loginId} • {user.role}</p></div><button type="button" className="secondary-button danger-text" onClick={logout}><LogOut size={17} /> সব ডেটা থেকে লগআউট</button></section></div>}
+          {view === "settings" && <div className="settings-layout">
+<Suspense fallback={<section className="settings-section">
+<LoaderCircle className="spin" size={24} />
+</section>}>
+<TelegramSettings identity={identity} onIdentity={setIdentity} notify={notify} />
+</Suspense>
+<AutoBackup enabled={Boolean(identity)} onFiles={uploadFiles} notify={notify} />
+<section className="settings-section">
+<div className="settings-heading">
+<div>
+<span className="section-index">END-TO-END ENCRYPTED</span>
+<h3>ফাইল এনক্রিপশন</h3>
+<p>সব আপলোড AES-256-GCM encrypt হয়ে Telegram-এ যায়—Telegram-এ ফাইলের নাম বা content পৌঁছায় না, শুধু ciphertext। Key এখন আপনার User ID-এর সাথে account-এ সংরক্ষিত থাকে: নতুন ডিভাইসে login করলেই auto-unlock হয়, key পরিবর্তন না করা পর্যন্ত একই key চলবে। চাইলে key পরিবর্তন করুন; key ভুলে গেলে account পাসওয়ার্ড দিয়ে reset করে নতুন key তৈরি করুন—তবে পুরনো key-র ফাইলগুলো পুরনো key ছাড়া খোলা যাবে না।</p>
+</div>
+<span className={`connection-check ${e2eeKeySaved() ? "" : "muted"}`}>
+<ShieldCheck size={21} />
+</span>
+</div>
+<div className="sync-control">
+<div>
+<strong>{hasE2eeKey() ? (e2eeKeySaved() ? "এনক্রিপশন চালু আছে" : "এই ডিভাইসে key নেই") : "এনক্রিপশন এখনো সেট হয়নি"}</strong>
+<span>{hasE2eeKey() ? (e2eeKeySaved() ? "Key account-এ সংরক্ষিত—সব ডিভাইসে auto-unlock" : "Account থেকে key আনুন বা একই key দিন") : "প্রথম আপলোডের আগে key তৈরি হবে"}</span>
+</div>
+<div className="heading-actions">{hasE2eeKey() && !e2eeKeySaved() && <button className="secondary-button" type="button" onClick={() => { setE2eeInput(""); setE2eeConfirm(""); setModal("e2ee"); }}>
+<LockKeyhole size={17} /> Key দিন</button>}{hasE2eeKey() && <button className="secondary-button" type="button" onClick={() => { setE2eeCurrent(""); setE2eeInput(""); setE2eeConfirm(""); setModal("e2ee-change"); }}>
+<KeyRound size={17} /> Key পরিবর্তন</button>}<button className="secondary-button danger-text" type="button" onClick={() => { setAccountPassword(""); setModal("e2ee-forgot"); }}>Key ভুলে গেছি</button>
+</div>
+</div>
+</section>{user.role === "admin" && <AdminPanel notify={notify} />}<section className="settings-section session-section">
+<div>
+<span className="section-index">SESSION</span>
+<h3>{user.displayName}</h3>
+<p>{user.loginId} • {user.role}</p>
+</div>
+<div className="heading-actions">
+<button type="button" className="secondary-button" onClick={() => { setPwCurrent(""); setPwNew(""); setPwConfirm(""); setModal("password"); }}>
+<KeyRound size={17} /> পাসওয়ার্ড পরিবর্তন</button>
+<button type="button" className="secondary-button danger-text" onClick={logout}>
+<LogOut size={17} /> সব ডেটা থেকে লগআউট</button>
+</div>
+</section>
+</div>}
         </div>
       </main>
 
-      <nav className="mobile-nav" aria-label="মোবাইল নেভিগেশন">{navItems.filter((item) => item.id !== "activity").map((item) => <button type="button" key={item.id} className={view === item.id ? "active" : ""} onClick={() => selectView(item.id)}><item.icon size={20} /><span>{item.id === "vault" ? "ভল্ট" : item.label}</span></button>)}<button type="button" className={view === "settings" ? "active" : ""} onClick={() => selectView("settings")}><Settings size={20} /><span>সেটিংস</span></button></nav>
+      <nav className="mobile-nav" aria-label="মোবাইল নেভিগেশন">{navItems.filter((item) => item.id !== "activity").map((item) => <button type="button" key={item.id} className={view === item.id ? "active" : ""} onClick={() => selectView(item.id)}>
+<item.icon size={20} />
+<span>{item.id === "vault" ? "ভল্ট" : item.label}</span>
+</button>)}<button type="button" className={view === "settings" ? "active" : ""} onClick={() => selectView("settings")}>
+<Settings size={20} />
+<span>সেটিংস</span>
+</button>
+</nav>
       <input className="visually-hidden" ref={fileInput} type="file" multiple onChange={(event) => { if (event.target.files) void uploadFiles(event.target.files); event.target.value = ""; }} />
 
-      {modal === "folder" && <Modal title="নতুন ফোল্ডার" description="ফাইল গুছিয়ে রাখতে একটি নাম দিন।" onClose={closeModal}><form className="stack-form" onSubmit={createFolder}><label className="field-label" htmlFor="folder-name">ফোল্ডারের নাম</label><input id="folder-name" className="text-input" autoFocus value={nameInput} onChange={(event) => setNameInput(event.target.value)} placeholder="যেমন: ব্যক্তিগত ডকুমেন্ট" required /><button className="primary-button" type="submit"><FolderPlus size={17} /> ফোল্ডার তৈরি</button></form></Modal>}
-      {modal === "album" && <Modal title="নতুন অ্যালবাম" description="ছবির একটি নতুন সংগ্রহ তৈরি করুন।" onClose={closeModal}><form className="stack-form" onSubmit={createAlbum}><label className="field-label" htmlFor="album-name">অ্যালবামের নাম</label><input id="album-name" className="text-input" autoFocus value={nameInput} onChange={(event) => setNameInput(event.target.value)} placeholder="যেমন: কক্সবাজার ২০২৬" required /><button className="primary-button" type="submit"><Plus size={17} /> অ্যালবাম তৈরি</button></form></Modal>}
-      {modal === "vault" && <Modal title={hasVaultPin() ? "Vault unlock করুন" : "Vault PIN তৈরি করুন"} description={hasVaultPin() ? "এই ডিভাইসে সংরক্ষিত PIN দিন।" : "PIN ভুলে গেলে vault-এর ফাইল ফিরিয়ে আনা যাবে না।"} onClose={closeModal}><form className="stack-form" onSubmit={unlockVault}><label className="field-label" htmlFor="vault-pin">Vault PIN</label><input id="vault-pin" className="text-input" type="password" autoFocus value={vaultInput} onChange={(event) => setVaultInput(event.target.value)} minLength={6} required /><div className="security-note"><ShieldCheck size={18} /><span>Vault-এর ফাইল আপনার PIN দিয়ে AES-256-GCM encrypt হয়; Telegram-এ শুধু ciphertext যায়। PIN Telegram বা Cloudflare-এ পাঠানো হয় না।</span></div><button className="primary-button" type="submit"><LockKeyhole size={17} /> {hasVaultPin() ? "Unlock" : "PIN সেভ ও Vault খুলুন"}</button></form></Modal>}
-      {modal === "e2ee" && <Modal title={hasE2eeKey() ? "Encryption Key দিন" : "Encryption Key তৈরি করুন"} description={hasE2eeKey() ? "এই account-এর ফাইলগুলো আগে থেকেই encrypted। একই key দিন।" : "এই key দিয়ে সব আপলোড encrypt হবে। Key ভুলে গেলে ফাইল আর ফেরত পাওয়া যাবে না।"} onClose={closeModal}><form className="stack-form" onSubmit={submitE2eeKey}><label className="field-label" htmlFor="e2ee-key">Encryption Key (কমপক্ষে ৮ অক্ষর)</label><input id="e2ee-key" className="text-input" type="password" autoFocus value={e2eeInput} onChange={(event) => setE2eeInput(event.target.value)} minLength={8} required />{!hasE2eeKey() && <><label className="field-label" htmlFor="e2ee-confirm">Key আবার দিন</label><input id="e2ee-confirm" className="text-input" type="password" value={e2eeConfirm} onChange={(event) => setE2eeConfirm(event.target.value)} minLength={8} required /></>}<div className="security-note"><ShieldCheck size={18} /><span>Key Telegram, Cloudflare বা কোনো সার্ভারে পাঠানো হয় না—শুধু এই ডিভাইসে থাকে। Telegram-এ যায় শুধু ciphertext, ফাইলের নামও নয়।</span></div><button className="primary-button" type="submit"><LockKeyhole size={17} /> {hasE2eeKey() ? "Unlock" : "Key সেভ করুন"}</button></form></Modal>}
-      {modal === "preview" && previewFile && <Modal title={previewFile.name} description={`${formatBytes(previewFile.size_bytes)} • ${new Date(previewFile.created_at * 1000).toLocaleString("bn-BD")}`} onClose={closeModal} wide><div className="preview-stage">{previewLoading ? <LoaderCircle className="spin" size={32} /> : previewUrl && previewFile.mime_type.startsWith("image/") ? <img src={previewUrl} alt={previewFile.name} /> : previewUrl && previewFile.mime_type.startsWith("video/") ? <video src={previewUrl} controls autoPlay={false} /> : previewUrl ? <div className="generic-preview"><FileIcon size={48} /><p>এই ফাইলের preview নেই। ডাউনলোড করে খুলুন।</p></div> : <p>ফাইলটি দেখানো যাচ্ছে না।</p>}</div><div className="preview-actions"><button type="button" className="primary-button" onClick={() => downloadFile(previewFile)}><Download size={17} /> ডাউনলোড</button><button type="button" className="secondary-button danger-text" onClick={() => removeFile(previewFile)}><Trash2 size={17} /> মুছে ফেলুন</button></div></Modal>}
-      {modal === "album-picker" && selectedAlbum && <Modal title={`“${selectedAlbum.name}” এ ছবি যোগ করুন`} onClose={closeModal} wide><div className="album-picker-grid">{allFiles.filter((file) => file.mime_type.startsWith("image/")).map((file) => <button type="button" key={file.id} onClick={() => addToAlbum(file)}><FileImage size={25} /><span>{file.name}</span><Plus size={17} /></button>)}</div></Modal>}
+      {modal === "folder" && <Modal title="নতুন ফোল্ডার" description="ফাইল গুছিয়ে রাখতে একটি নাম দিন।" onClose={closeModal}>
+<form className="stack-form" onSubmit={createFolder}>
+<label className="field-label" htmlFor="folder-name">ফোল্ডারের নাম</label>
+<input id="folder-name" className="text-input" autoFocus value={nameInput} onChange={(event) => setNameInput(event.target.value)} placeholder="যেমন: ব্যক্তিগত ডকুমেন্ট" required />
+<button className="primary-button" type="submit">
+<FolderPlus size={17} /> ফোল্ডার তৈরি</button>
+</form>
+</Modal>}
+      {modal === "album" && <Modal title="নতুন অ্যালবাম" description="ছবির একটি নতুন সংগ্রহ তৈরি করুন।" onClose={closeModal}>
+<form className="stack-form" onSubmit={createAlbum}>
+<label className="field-label" htmlFor="album-name">অ্যালবামের নাম</label>
+<input id="album-name" className="text-input" autoFocus value={nameInput} onChange={(event) => setNameInput(event.target.value)} placeholder="যেমন: কক্সবাজার ২০২৬" required />
+<button className="primary-button" type="submit">
+<Plus size={17} /> অ্যালবাম তৈরি</button>
+</form>
+</Modal>}
+      {modal === "vault" && <Modal title={hasVaultPin() ? "Vault unlock করুন" : "Vault PIN তৈরি করুন"} description={hasVaultPin() ? "এই ডিভাইসে সংরক্ষিত PIN দিন।" : "PIN ভুলে গেলে vault-এর ফাইল ফিরিয়ে আনা যাবে না।"} onClose={closeModal}>
+<form className="stack-form" onSubmit={unlockVault}>
+<label className="field-label" htmlFor="vault-pin">Vault PIN</label>
+<input id="vault-pin" className="text-input" type="password" autoFocus value={vaultInput} onChange={(event) => setVaultInput(event.target.value)} minLength={6} required />
+<div className="security-note">
+<ShieldCheck size={18} />
+<span>Vault-এর ফাইল আপনার PIN দিয়ে AES-256-GCM encrypt হয়; Telegram-এ শুধু ciphertext যায়। PIN Telegram বা Cloudflare-এ পাঠানো হয় না।</span>
+</div>
+<button className="primary-button" type="submit">
+<LockKeyhole size={17} /> {hasVaultPin() ? "Unlock" : "PIN সেভ ও Vault খুলুন"}</button>
+</form>
+</Modal>}
+      {modal === "e2ee" && <Modal title={hasE2eeKey() ? "Encryption Key দিন" : "Encryption Key তৈরি করুন"} description={hasE2eeKey() ? "এই account-এর ফাইলগুলো আগে থেকেই encrypted। একই key দিন।" : "এই key দিয়ে সব আপলোড encrypt হবে। Key ভুলে গেলে ফাইল আর ফেরত পাওয়া যাবে না।"} onClose={closeModal}>
+<form className="stack-form" onSubmit={submitE2eeKey}>
+<label className="field-label" htmlFor="e2ee-key">Encryption Key (কমপক্ষে ৮ অক্ষর)</label>
+<input id="e2ee-key" className="text-input" type="password" autoFocus value={e2eeInput} onChange={(event) => setE2eeInput(event.target.value)} minLength={8} required />{!hasE2eeKey() && <>
+<label className="field-label" htmlFor="e2ee-confirm">Key আবার দিন</label>
+<input id="e2ee-confirm" className="text-input" type="password" value={e2eeConfirm} onChange={(event) => setE2eeConfirm(event.target.value)} minLength={8} required />
+</>}<div className="security-note">
+<ShieldCheck size={18} />
+<span>Key আপনার account-এর সাথে sync হয়, তাই নতুন ডিভাইসে auto-unlock হয়। Telegram-এ যায় শুধু ciphertext; account-sync চালু থাকায় Worker technically key পড়তে পারে।</span>
+</div>
+<button className="primary-button" type="submit">
+<LockKeyhole size={17} /> {hasE2eeKey() ? "Unlock" : "Key সেভ করুন"}</button>
+</form>
+</Modal>}
+      {modal === "rename" && fileTarget && <Modal title="ফাইলের নাম বদলান" description={fileTarget.name} onClose={closeModal}>
+<form className="stack-form" onSubmit={renameFile}>
+<label className="field-label" htmlFor="rename-input">নতুন নাম</label>
+<input id="rename-input" className="text-input" autoFocus value={nameInput} onChange={(event) => setNameInput(event.target.value)} required />
+<button className="primary-button" type="submit">
+<Pencil size={17} /> নাম সেভ করুন</button>
+</form>
+</Modal>}
+      {modal === "move" && fileTarget && <Modal title="ফাইল move করুন" description={fileTarget.name} onClose={closeModal}>
+<form className="stack-form" onSubmit={moveFile}>
+<label className="field-label" htmlFor="move-folder">গন্তব্য ফোল্ডার</label>
+<select id="move-folder" className="text-input" value={moveFolderId} onChange={(event) => setMoveFolderId(event.target.value)}>
+<option value="">ড্রাইভের root (কোনো ফোল্ডার নয়)</option>{folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select>
+<button className="primary-button" type="submit">
+<FolderInput size={17} /> Move করুন</button>
+</form>
+</Modal>}
+      {modal === "e2ee-change" && <Modal title="Encryption Key পরিবর্তন" description="নতুন key account-এ সংরক্ষিত হবে এবং সব ডিভাইসে sync হবে। সতর্কতা: পুরনো key দিয়ে encrypt হওয়া ফাইলগুলো খুলতে পুরনো key-ই লাগবে।" onClose={closeModal}>
+<form className="stack-form" onSubmit={changeE2eeKey}>
+<label className="field-label" htmlFor="e2ee-current">বর্তমান key</label>
+<input id="e2ee-current" className="text-input" type="password" autoFocus value={e2eeCurrent} onChange={(event) => setE2eeCurrent(event.target.value)} minLength={8} required />
+<label className="field-label" htmlFor="e2ee-new">নতুন key (কমপক্ষে ৮ অক্ষর)</label>
+<input id="e2ee-new" className="text-input" type="password" value={e2eeInput} onChange={(event) => setE2eeInput(event.target.value)} minLength={8} required />
+<label className="field-label" htmlFor="e2ee-new-confirm">নতুন key আবার দিন</label>
+<input id="e2ee-new-confirm" className="text-input" type="password" value={e2eeConfirm} onChange={(event) => setE2eeConfirm(event.target.value)} minLength={8} required />
+<button className="primary-button" type="submit">
+<KeyRound size={17} /> Key পরিবর্তন করুন</button>
+</form>
+</Modal>}
+      {modal === "e2ee-forgot" && <Modal title="Encryption Key ভুলে গেছেন?" description="Account পাসওয়ার্ড দিয়ে পুরনো key মুছে নতুন key তৈরি করতে পারবেন। মনে রাখুন: পুরনো key-র encrypted ফাইলগুলো পুরনো key ছাড়া আর খোলা যাবে না।" onClose={closeModal}>
+<form className="stack-form" onSubmit={forgotE2eeKey}>
+<label className="field-label" htmlFor="e2ee-forgot-pw">Account পাসওয়ার্ড</label>
+<input id="e2ee-forgot-pw" className="text-input" type="password" autoFocus value={accountPassword} onChange={(event) => setAccountPassword(event.target.value)} required />
+<button className="primary-button" type="submit">
+<KeyRound size={17} /> পুরনো key মুছুন</button>
+</form>
+</Modal>}
+      {modal === "password" && <Modal title="পাসওয়ার্ড পরিবর্তন" description="পাসওয়ার্ড বদলালে অন্য ডিভাইসের সব session বাতিল হবে; এই ডিভাইসে login থাকবে।" onClose={closeModal}>
+<form className="stack-form" onSubmit={changePassword}>
+<label className="field-label" htmlFor="pw-current">বর্তমান পাসওয়ার্ড</label>
+<input id="pw-current" className="text-input" type="password" autoFocus value={pwCurrent} onChange={(event) => setPwCurrent(event.target.value)} required />
+<label className="field-label" htmlFor="pw-new">নতুন পাসওয়ার্ড{user.role === "admin" ? " (কমপক্ষে ১২ অক্ষর)" : " (কমপক্ষে ৮ অক্ষর)"}</label>
+<input id="pw-new" className="text-input" type="password" value={pwNew} onChange={(event) => setPwNew(event.target.value)} minLength={user.role === "admin" ? 12 : 8} required />
+<label className="field-label" htmlFor="pw-confirm">নতুন পাসওয়ার্ড আবার দিন</label>
+<input id="pw-confirm" className="text-input" type="password" value={pwConfirm} onChange={(event) => setPwConfirm(event.target.value)} required />
+<button className="primary-button" type="submit">
+<KeyRound size={17} /> পাসওয়ার্ড সেভ করুন</button>
+</form>
+</Modal>}
+      {modal === "preview" && previewFile && <Modal title={previewFile.name} description={`${formatBytes(previewFile.size_bytes)} • ${new Date(previewFile.created_at * 1000).toLocaleString("bn-BD")}`} onClose={closeModal} wide>
+<div className="preview-stage">{previewLoading ? <LoaderCircle className="spin" size={32} /> : previewUrl && previewFile.mime_type.startsWith("image/") ? <img src={previewUrl} alt={previewFile.name} /> : previewUrl && previewFile.mime_type.startsWith("video/") ? <video src={previewUrl} controls autoPlay={false} /> : previewUrl ? <div className="generic-preview">
+<FileIcon size={48} />
+<p>এই ফাইলের preview নেই। ডাউনলোড করে খুলুন।</p>
+</div> : <p>ফাইলটি দেখানো যাচ্ছে না।</p>}</div>
+<div className="preview-actions">
+<button type="button" className="primary-button" onClick={() => downloadFile(previewFile)}>
+<Download size={17} /> ডাউনলোড</button>
+<button type="button" className="secondary-button danger-text" onClick={() => removeFile(previewFile)}>
+<Trash2 size={17} /> মুছে ফেলুন</button>
+</div>
+</Modal>}
+      {modal === "album-picker" && selectedAlbum && <Modal title={`“${selectedAlbum.name}” এ ছবি যোগ করুন`} onClose={closeModal} wide>
+<div className="album-picker-grid">{allFiles.filter((file) => file.mime_type.startsWith("image/")).map((file) => <button type="button" key={file.id} onClick={() => addToAlbum(file)}>
+<FileImage size={25} />
+<span>{file.name}</span>
+<Plus size={17} />
+</button>)}</div>
+</Modal>}
 
-      {toast && <div className={`toast ${toast.type}`} role="status">{toast.type === "success" ? <ShieldCheck size={19} /> : <MoreHorizontal size={19} />}<span>{toast.message}</span><button type="button" onClick={() => setToast(null)} aria-label="বার্তা বন্ধ করুন"><X size={16} /></button></div>}
+      {toast && <div className={`toast ${toast.type}`} role="status">{toast.type === "success" ? <ShieldCheck size={19} /> : <MoreHorizontal size={19} />}<span>{toast.message}</span>
+<button type="button" onClick={() => setToast(null)} aria-label="বার্তা বন্ধ করুন">
+<X size={16} />
+</button>
+</div>}
     </div>
   );
 }
