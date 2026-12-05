@@ -78,7 +78,15 @@ npm run db:init
 npm run deploy
 ```
 
-Deploy-এর পর Worker URL খুলে `/api/health` পরীক্ষা করুন। তারপর admin login করে Settings → Admin থেকে customer account তৈরি করুন।
+Deploy-এর পর Worker URL খুলে `/api/health` পরীক্ষা করুন। সঠিক অবস্থায় response-এ `ok:true`, `service:"telecloud"` এবং `database:"ready"` থাকবে। Database setup অসম্পূর্ণ হলে endpoint `503` এবং missing table/column দেখাবে। তারপর admin login করে Settings → Admin থেকে customer account তৈরি করুন।
+
+Windows VS Code-এ পুরো process এক command-এ চালাতে পারেন:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy-cloudflare.ps1
+```
+
+এটি build, lint, idempotent D1 setup, deploy ও health check করে। Login request-এর আগেও Worker database readiness যাচাই করে; activity-history লিখতে ব্যর্থ হলে সফল login আর 500 হয়ে যায় না।
 
 ## Telegram connection
 
@@ -156,14 +164,16 @@ Deploy-এর আগে Wrangler secrets সেট করুন। Actions deplo
 
 ```text
 src/                    React UI, Telegram client, Vault ও API client
-worker.js               Cloudflare Worker API + security headers
+worker.js               Cloudflare Worker API + health/security headers
 schema.sql              D1 schema
+setup-database.ps1      Idempotent remote D1 verification/repair
+deploy-cloudflare.ps1   VS Code build, database check, deploy ও health verification
 wrangler.toml           Worker/assets/D1 configuration
 capacitor.config.json   Android app configuration
 desktop/                Electron Windows shell
 .github/workflows/      Deployment এবং desktop/mobile builds
 ```
 
-পুরনো database-এ v2.1-এ আপডেট করতে deploy-এর আগে `npx wrangler d1 execute telecloud_db --remote --file=./migration-v2.sql` একবার চালান।
+পুরনো database-এ v2.1-এ আপডেট করতে Windows VS Code-এ `deploy-cloudflare.ps1` চালান। এটি `setup-database.ps1` দিয়ে শুধু missing column যোগ করবে। Manual migration ব্যবহার করলে deploy-এর আগে `migration-v2.sql` একবার চালান; এটি বারবার চালাবেন না।
 
 Production-এ যাওয়ার আগে dependency updates, independent security review, Telegram live test এবং real-device Android/Windows smoke test সম্পন্ন করুন।

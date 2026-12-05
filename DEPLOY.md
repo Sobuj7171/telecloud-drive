@@ -2,6 +2,31 @@
 
 এই guide অনুযায়ী আপনার Windows PC-তে Visual Studio Code, Git ও Node.js ব্যবহার করে TeleCloud Cloudflare-এ deploy করা যাবে।
 
+## Login server error fix — সহজ এক-command deployment
+
+আগে থেকে repository থাকলে VS Code-এ সেই `telecloud-drive` folderটি খুলে PowerShell terminal-এ চালান:
+
+```powershell
+git pull
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy-cloudflare.ps1
+```
+
+Scriptটি নিজে থেকেই dependencies install, production build, lint, D1 schema verification, শুধু missing Telegram column যোগ করা, Cloudflare deploy এবং production health check করবে। `migration-v2.sql` আলাদা করে চালাতে হবে না। Database script **বারবার চালানো নিরাপদ**—existing table/column মুছে ফেলে না এবং duplicate migration এড়ায়।
+
+প্রথমবার Cloudflare authentication না থাকলে আগে:
+
+```powershell
+npx.cmd wrangler login
+```
+
+Deployment শেষে health check-এ এই তিনটি মান থাকা দরকার:
+
+```json
+{"ok":true,"service":"telecloud","database":"ready"}
+```
+
+`database:"setup_required"` বা `database:"unavailable"` দেখালে login চেষ্টা বন্ধ রেখে terminal-এর D1/Wrangler errorটি সমাধান করুন। Password, token বা Telegram session পাঠাবেন না।
+
 ## ১. প্রয়োজনীয় software
 
 নিচেরগুলো ইনস্টল করুন:
@@ -122,7 +147,7 @@ https://YOUR-WORKER.workers.dev/api/health
 সফল হলে response হবে:
 
 ```json
-{"ok":true,"service":"telecloud"}
+{"ok":true,"service":"telecloud","database":"ready"}
 ```
 
 ## ১১. Production origin আপডেট
@@ -147,10 +172,11 @@ npm run deploy
 প্রতিবার কোড বদলানোর পর:
 
 ```powershell
-npm run build
-npm run lint
-npm run deploy
+git pull
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy-cloudflare.ps1
 ```
+
+এতে প্রতিবার database verification এবং deploy-এর পর live health check হবে।
 
 ## সমস্যা হলে
 
@@ -161,16 +187,14 @@ npm run deploy
 
 ## v2.1 আপডেট — নতুন ফিচার (Login/Register/Forgot + Telegram session sync)
 
-এই ভার্সনে Login পেজে **User Create** ও **Forgot Password** যুক্ত হয়েছে এবং Telegram তথ্য একবার দিলেই সব ডিভাইসে থাকে। পুরনো database-এ নতুন column লাগবে, তাই update-এর সময় **migration চালানো বাধ্যতামূলক**:
+এই ভার্সনে Login পেজে **User Create** ও **Forgot Password** যুক্ত হয়েছে এবং Telegram তথ্য একবার দিলেই সব ডিভাইসে থাকে। পুরনো database-এ নতুন column লাগবে। সহজ ও নিরাপদ উপায়:
 
 ```powershell
 git pull
-npm install --ignore-scripts
-npx wrangler d1 execute telecloud_db --remote --file=./migration-v2.sql
-npm run deploy
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy-cloudflare.ps1
 ```
 
-⛔ `migration-v2.sql` শুধু **একবার** চালাবেন (পুরনো database-এ)। নতুন database হলে `schema.sql`-ই যথেষ্ট। Migration না চালিয়ে deploy করলে register/Telegram সংযোগে error আসবে।
+`setup-database.ps1` প্রথমে `schema.sql`-এর সব `IF NOT EXISTS` table/index নিশ্চিত করে, তারপর `PRAGMA table_info(users)` দেখে শুধু missing Telegram column যোগ করে। তাই `migration-v2.sql` আলাদা করে চালানোর দরকার নেই। Manual migration ব্যবহার করলে সেটি পুরনো database-এ **শুধু একবার** চালাবেন; নতুন database হলে `schema.sql`-ই যথেষ্ট।
 
 ### ঐচ্ছিক কিন্তু সুপারিশকৃত: Telegram session encryption
 
