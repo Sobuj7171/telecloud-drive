@@ -779,12 +779,12 @@ export default function App() {
                 </div>
                 <div>
                   <span>ফেভারিট</span>
-                  <strong>{(stats?.favoriteFiles ?? stats?.favorites ?? 0).toLocaleString("bn-BD")}</strong>
+                  <strong>{(stats?.favorites ?? 0).toLocaleString("bn-BD")}</strong>
                   <small>স্টার দেওয়া</small>
                 </div>
                 <div>
                   <span>ট্র্যাশে</span>
-                  <strong>{(stats?.trashFiles ?? stats?.trash ?? 0).toLocaleString("bn-BD")}</strong>
+                  <strong>{(stats?.trash ?? 0).toLocaleString("bn-BD")}</strong>
                   <small>{formatBytes(stats?.trashBytes ?? 0)}</small>
                 </div>
                 <div className="storage-status-stat">
