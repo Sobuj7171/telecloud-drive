@@ -63,7 +63,7 @@ function reply(request, env, data, status = 200) {
 }
 
 function cleanName(value, max = 120) {
-  return String(value || "").trim().replace(/[\\u0000-\\u001f]/g, "").slice(0, max);
+  return String(value || "").trim().split("").filter((char) => char.charCodeAt(0) > 31).join("").slice(0, max);
 }
 
 const TG_API_ID = /^\d{4,12}$/;
