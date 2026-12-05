@@ -6,15 +6,24 @@ TeleCloud হলো Bengali-first, responsive cloud-drive অ্যাপ। ফ
 
 - **প্রতিটি আপলোড (ড্রাইভ, গ্যালারি, auto-backup) ব্যবহারকারীর ডিভাইসে AES-256-GCM (২৫৬-bit) দিয়ে encrypt হয়ে তারপর Telegram-এ যায়।** Telegram বা Saved Messages-এ ফাইলের আসল content-এর বদলে শুধু ciphertext থাকে; ফাইলের নামও যায় না (Telegram-এ নাম থাকে `telecloud.enc`, caption: "TeleCloud • encrypted backup")।
 - Decrypt হয় শুধু অ্যাপের ভেতরে—preview, download ও gallery thumbnail সব key দিয়ে decrypt করে।
-- Key মডেল: প্রথম আপলোডের আগে একটি **Encryption Key** (কমপক্ষে ৮ অক্ষর) তৈরি হয়। Key device-এর localStorage-এ থাকে ও **লগআউটে মুছে যায়**; Telegram, Cloudflare বা অন্য কোনো সার্ভারে পাঠানো হয় না।
-- নতুন ডিভাইসে একই key দিলে (account-এর verifier-এর সাথে মিলিয়ে) আগের সব encrypted ফাইল খোলা যায়। **Key ভুলে/হারিয়ে ফেললে encrypted ফাইল আর ফেরত পাওয়া যাবে না**—এটা E2E-এর অনিবার্য শর্ত; key নিরাপদে মনে রাখুন।
+- Key মডেল: প্রথম আপলোডের আগে একটি **Encryption Key** (কমপক্ষে ৮ অক্ষর) তৈরি হয়। v2.3 থেকে key User ID-এর সঙ্গে account-এ sync ও D1-তে সংরক্ষিত হয়; নতুন ডিভাইসে login করলে auto-unlock হয় এবং key না বদলালে একই key চলতে থাকে।
+- Key ভুলে গেলে account password দিয়ে reset করে নতুন key তৈরি করা যায়। **তবে পুরনো key-র encrypted ফাইল পুরনো key ছাড়া খোলা যাবে না**—key change/reset পুরনো ফাইল re-encrypt করে না।
 - প্রাইভেট ভল্ট আগের মতোই আছে: vault-এর ফাইল Vault PIN-এর সঙ্গে অতিরিক্ত লক হয় (সব ফাইলের মতোই ciphertext হিসেবে Telegram-এ যায়)।
 - এই আপডেটের **আগে** আপলোকৃত ফাইল (is_encrypted=0, কোনো enc_iv নেই) plaintext হিসেবে আছে—সেগুলো আগের মতোই খোলা/ডাউনলোড যায়; নতুন আপলোড সব encrypt হবে।
-- E2E চালু করতে সার্ভার-পরিবর্তনের দরকার নেই; শুধু frontend deploy হলেই চলে।
+- v2.3-এর account key sync ব্যবহার করতে updated Worker deploy ও missing D1 columns যোগ করা জরুরি; স্বাভাবিক deploy script দুটোই করে।
 ## ব্র্যান্ড অ্যাসেট (লোগো ও আইকন)
 
 নতুন TeleCloud লোগো এবং PWA আইকনগুলো (`public/telecloud-logo.png`, `public/icons/*`) binary ফাইল—এগুলো `telecloud-drive-source.zip`-এ দেওয়া আছে। ZIP থেকে `public` folder copy করে project-এ বসান; `deploy-cloudflare.ps1` ফাইলগুলো না পেলে স্পষ্ট নির্দেশনা দেখাবে।
 
+
+## v2.3 — Account-synced E2E key, Trash, Favorites ও আরও
+
+- **Encryption Key এখন account-এ (User ID-এর সাথে) D1-তে সংরক্ষিত:** নতুন ডিভাইসে login করলেই auto-unlock; key পরিবর্তন না করা পর্যন্ত একই key চলে। Settings থেকে **Key পরিবর্তন** ও **Key ভুলে গেছি** (account পাসওয়ার্ড দিয়ে reset) আছে। সতর্কতা: key বদলালে/reset করলে পুরনো key-র encrypted ফাইল পুরনো key ছাড়া খোলে না। `TG_SESSION_KEY` secret সেট থাকলে stored key AES-256-GCM encrypted থাকে; না থাকলে base64-obfuscated—তাই secret সেট করা জরুরি। Server-side key sync মানে Worker technically key পড়তে পারে (আগের strict device-only E2E থেকে এক ধাপ tradeoff)।
+- **Trash / Recycle Bin:** Delete চাপলে ফাইল সরাসরি মুছে না গিয়ে Trash-এ যায়; সেখান থেকে **Restore** বা **Permanently Delete** (Telegram message-ও মুছে যায়)।
+- **Rename, Move, Favorite:** ফাইলের নাম বদলানো, ফোল্ডারে move করা এবং স্টার মার্ক (`PATCH /api/files`)। Sidebar-এ **ফেভারিট** view (`GET /api/drive?favorites=1`)।
+- **Password Change:** Settings থেকে নিজের পাসওয়ার্ড বদলানো (`POST /api/auth/change-password`); admin-এর আগের reset-ও আছে।
+- **Storage Analytics:** `GET /api/stats`—মোট ফাইল/সাইজ, ফেভারিট ও Trash-এর হিসাব; ড্রাইভের stats strip-এ দেখা যায়।
+- **Database:** `schema.sql`-এ নতুন columns (`users.e2ee_*`, `files.is_favorite`, `files.deleted_at`)। পুরনো DB-তে `deploy-cloudflare.ps1` চালালেই `setup-database.ps1` নিজে থেকে missing columns যোগ করবে; `migration-v3.sql` manual একবারের বিকল্প।
 
 ## যা আছে
 
@@ -172,7 +181,7 @@ Deploy-এর আগে Wrangler secrets সেট করুন। Actions deplo
 - Customer suspension-এর পর existing session-ও 401 পায়।
 - প্রতিটি file/folder/album operation ownership check করে।
 - Vault key device-এ PIN থেকে derive হয়; PIN বা plaintext key Cloudflare-এ যায় না।
-- E2E Encryption Key-ও device-এ থাকে (লগআউটে মুছে যায়) এবং কোনো সার্ভারে যায় না; server-side কোনো recovery নেই—key হারালে ফাইল হারানো।
+- Account-synced E2E key D1-তে থাকে; `TG_SESSION_KEY` থাকলে AES-256-GCM দিয়ে encrypted at rest। এই cross-device sync-এর tradeoff হলো Worker technically key পড়তে পারে। Password-verified reset পুরনো key মুছে দেয়, কিন্তু পুরনো encrypted ফাইল পুনরুদ্ধার করে না।
 - Telegram session, Vault PIN ও E2E key একই device-এর অন্য ব্যবহারকারী বা XSS থেকে সম্পূর্ণ নিরাপদ নয়—device security ও trusted deployment জরুরি।
 - Telegram session D1-এ থাকে; `TG_SESSION_KEY` দিলে AES-256-GCM এনক্রিপ্টেড। Worker/D1 access পেলে session পাওয়া যেতে পারে—secret ও token সুরক্ষিত রাখুন।
 
