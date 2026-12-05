@@ -130,7 +130,7 @@ npx wrangler secret put ADMIN_LOGIN_ID
 npx wrangler secret put ADMIN_PASSWORD
 ```
 
-Password কমপক্ষে ১২ অক্ষরের শক্তিশালী এবং random রাখুন। এই password chat, screenshot বা GitHub-এ দেবেন না। Bootstrap admin একবার তৈরি হলে later secret change সেই admin password বদলায় না।
+Password কমপক্ষে ১২ অক্ষরের শক্তিশালী এবং random রাখুন। এই password chat, screenshot বা GitHub-এ দেবেন না। Existing configured admin-এর password secret-এর সঙ্গে না মিললে বা stored hash/salt ক্ষতিগ্রস্ত হলে, বর্তমান সঠিক `ADMIN_PASSWORD` দিয়ে login করলে Worker সেটি repair করবে এবং পুরোনো admin sessions বাতিল করবে। এই recovery শুধু মিলে যাওয়া active `ADMIN_LOGIN_ID`-এর জন্য; customer বা অন্য admin account বদলায় না।
 
 ## ১০. Deploy
 
@@ -184,6 +184,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy-cloudflare.ps1
 - D1 error হলে database ID আবার মিলিয়ে দেখুন।
 - Telegram upload fail হলে আগে Settings-এ Saved Messages সংযোগ active আছে কি না যাচাই করুন।
 - API credentials, password, OTP বা token কারো সাথে share করবেন না।
+
+## v2.2 আপডেট — নতুন ব্র্যান্ডিং + End-to-end এনক্রিপশন
+
+এই ভার্সনে অ্যাপের নতুন TeleCloud লোগো, নীল/কমলা light-theme ব্র্যান্ডিং এবং **সব আপলোডের জন্য end-to-end এনক্রিপশন** যুক্ত হয়েছে। প্রতিটি ফাইল আপলোডের আগে ডিভাইসে AES-256-GCM দিয়ে encrypt হয়; Telegram-এ শুধু ciphertext যায়, ফাইলের নামও নয়। Decrypt শুধু অ্যাপের ভেতরে।
+
+**এই আপডেটের জন্য শুধু `git pull` + deploy-ই যথেষ্ট — কোনো database migration বা Worker পরিবর্তন লাগে না।** প্রথম আপলোডের সময় app একটি Encryption Key তৈরি করতে বলবে (কমপক্ষে ৮ অক্ষর)। Key কোনো সার্ভারে যায় না; নতুন ডিভাইসে একই key দিলে আগের ফাইল খুলবে। **Key ভুলে গেলে encrypted ফাইল ফেরত পাওয়া যাবে না**—তাই key মনে রাখুন। আপডেটের আগের ফাইলগুলো আগের মতোই খোলা যাবে (সেগুলো plaintext আছে); নতুন আপলোড সব encrypt হবে।
 
 ## v2.1 আপডেট — নতুন ফিচার (Login/Register/Forgot + Telegram session sync)
 
