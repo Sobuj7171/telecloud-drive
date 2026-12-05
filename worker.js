@@ -468,8 +468,7 @@ async function api(request, env) {
   }
 
   if (path === "/api/folders" && method === "DELETE") {
-    const body = await request.json();
-    const id = cleanName(body.id, 64);
+    const id = cleanName(url.searchParams.get("id"), 64);
     const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM files WHERE folder_id = ? AND user_id = ?").bind(id, userId).first();
     if (Number(count?.count || 0) > 0) return reply(request, env, { ok: false, error: "ফোল্ডারের ফাইল আগে মুছুন" }, 409);
     await env.DB.prepare("DELETE FROM folders WHERE id = ? AND user_id = ?").bind(id, userId).run();
@@ -508,8 +507,8 @@ async function api(request, env) {
   }
 
   if (path === "/api/albums" && method === "GET") {
-    const albumId = url.searchParams.get("albumId") || null;
-    const result = await env.DB.prepare("SELECT * FROM albums WHERE user_id = ? ORDER BY created_at DESC").bind(userId).all();
+    const albumId = cleanName(url.searchParams.get("albumId"), 64);
+    const albums = await env.DB.prepare("SELECT * FROM albums WHERE user_id = ? ORDER BY created_at DESC").bind(userId).all();
     let photos = [];
     if (albumId) {
       const result = await env.DB.prepare(
@@ -518,7 +517,7 @@ async function api(request, env) {
       ).bind(albumId, userId).all();
       photos = result.results;
     }
-    return reply(request, env, { ok: true, albums: result.results, photos });
+    return reply(request, env, { ok: true, albums: albums.results, photos });
   }
 
   if (path === "/api/albums" && method === "POST") {
@@ -542,12 +541,11 @@ async function api(request, env) {
 
   if (path === "/api/albums/add-photo" && method === "POST") {
     const body = await request.json();
-    const owned = await env.DB.prepare("SELECT id FROM files WHERE id = ?").bind(body.fileId, userId).first();
+    const owned = await env.DB.prepare("SELECT id FROM files WHERE id = ? AND user_id = ?").bind(body.fileId, userId).first();
     const album = await env.DB.prepare("SELECT id FROM albums WHERE id = ? AND user_id = ?").bind(body.albumId, userId).first();
     if (!owned || !album) return reply(request, env, { ok: false, error: "File বা album পাওয়া যায়নি" }, 404);
     await env.DB.prepare("INSERT OR IGNORE INTO photo_albums (album_id, file_id, user_id) VALUES (?, ?, ?)")
       .bind(body.albumId, body.fileId, userId).run();
-    await activity(env, userId, "album_photo_added", body.fileId);
     return reply(request, env, { ok: true });
   }
 
