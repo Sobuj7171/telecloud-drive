@@ -119,10 +119,10 @@ function requireClient() {
   return client;
 }
 
-export async function uploadToSavedMessages(file: File, onProgress: (percent: number) => void) {
+export async function uploadToSavedMessages(file: File, onProgress: (percent: number) => void, caption?: string) {
   const message = await requireClient().sendFile("me", {
     file,
-    caption: `TeleCloud • ${file.name}`,
+    caption: caption ?? `TeleCloud • ${file.name}`,
     forceDocument: true,
     progressCallback: (value: number) => onProgress(Math.round(value <= 1 ? value * 100 : value)),
   });
