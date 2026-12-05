@@ -189,7 +189,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy-cloudflare.ps1
 
 এই ভার্সনে অ্যাপের নতুন TeleCloud লোগো, নীল/কমলা light-theme ব্র্যান্ডিং এবং **সব আপলোডের জন্য end-to-end এনক্রিপশন** যুক্ত হয়েছে। প্রতিটি ফাইল আপলোডের আগে ডিভাইসে AES-256-GCM দিয়ে encrypt হয়; Telegram-এ শুধু ciphertext যায়, ফাইলের নামও নয়। Decrypt শুধু অ্যাপের ভেতরে।
 
-**এই আপডেটের জন্য শুধু `git pull` + deploy-ই যথেষ্ট — কোনো database migration বা Worker পরিবর্তন লাগে না।** প্রথম আপলোডের সময় app একটি Encryption Key তৈরি করতে বলবে (কমপক্ষে ৮ অক্ষর)। Key কোনো সার্ভারে যায় না; নতুন ডিভাইসে একই key দিলে আগের ফাইল খুলবে। **Key ভুলে গেলে encrypted ফাইল ফেরত পাওয়া যাবে না**—তাই key মনে রাখুন। আপডেটের আগের ফাইলগুলো আগের মতোই খোলা যাবে (সেগুলো plaintext আছে); নতুন আপলোড সব encrypt হবে।
+**এই আপডেটের জন্য শুধু `git pull` + deploy-ই যথেষ্ট — কোনো database migration বা Worker পরিবর্তন লাগে না।**
+
+**লোগো ও আইকন (গুরুত্বপূর্ণ):** নতুন ব্র্যান্ড PNG গুলো (`public/telecloud-logo.png` এবং `public/icons/`-এর icon-192, icon-512, apple-touch-icon, favicon-64) GitHub-এ binary আকারে নেই; এগুলো `telecloud-drive-source.zip`-এ দেওয়া আছে। ZIP থেকে `public` folder-টি copy করে নিজের project-এ বসিয়ে নিন। ফাইলগুলো না থাকলে `deploy-cloudflare.ps1` স্পষ্ট error দেখিয়ে থামবে। একবার বসালে পরের সব আপডেটে আর এই ঝামেলা নেই। প্রথম আপলোডের সময় app একটি Encryption Key তৈরি করতে বলবে (কমপক্ষে ৮ অক্ষর)। Key কোনো সার্ভারে যায় না; নতুন ডিভাইসে একই key দিলে আগের ফাইল খুলবে। **Key ভুলে গেলে encrypted ফাইল ফেরত পাওয়া যাবে না**—তাই key মনে রাখুন। আপডেটের আগের ফাইলগুলো আগের মতোই খোলা যাবে (সেগুলো plaintext আছে); নতুন আপলোড সব encrypt হবে।
 
 ## v2.1 আপডেট — নতুন ফিচার (Login/Register/Forgot + Telegram session sync)
 
