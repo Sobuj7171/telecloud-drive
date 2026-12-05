@@ -1,5 +1,5 @@
 export type Role = "admin" | "customer";
-export type ViewName = "drive" | "gallery" | "albums" | "vault" | "activity" | "settings";
+export type ViewName = "drive" | "gallery" | "albums" | "vault" | "favorites" | "trash" | "activity" | "settings";
 
 export interface User {
   id: string;
@@ -32,7 +32,17 @@ export interface CloudFile {
   is_encrypted: number;
   enc_iv?: string | null;
   enc_salt?: string | null;
+  is_favorite?: number;
+  deleted_at?: number | null;
   created_at: number;
+}
+
+export interface DriveStats {
+  files: number;
+  bytes: number;
+  favorites: number;
+  trash: number;
+  trashBytes: number;
 }
 
 export interface Album {
