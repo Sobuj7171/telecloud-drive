@@ -1,4 +1,4 @@
-const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8" };
+﻿const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8" };
 const LOGIN_ID = /^[a-zA-Z0-9_.@-]{3,64}$/;
 
 function bytesToBase64(bytes) {
@@ -670,3 +670,4 @@ export default {
     return new Response(response.body, { status: response.status, headers });
   },
 };
+
