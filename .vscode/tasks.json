@@ -21,15 +21,15 @@
       "problemMatcher": []
     },
     {
-      "label": "Initialize remote D1 schema",
+      "label": "Verify and repair remote D1 schema",
       "type": "shell",
-      "command": "npx wrangler d1 execute telecloud_db --remote --file=./schema.sql",
+      "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./setup-database.ps1",
       "problemMatcher": []
     },
     {
-      "label": "Deploy to Cloudflare",
-      "type": "npm",
-      "script": "deploy",
+      "label": "Verify database and deploy to Cloudflare",
+      "type": "shell",
+      "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./deploy-cloudflare.ps1",
       "group": "build",
       "problemMatcher": []
     }
