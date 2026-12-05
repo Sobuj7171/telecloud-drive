@@ -12,6 +12,11 @@ TeleCloud হলো Bengali-first, responsive cloud-drive অ্যাপ। ফ
 - এই আপডেটের **আগে** আপলোকৃত ফাইল (is_encrypted=0, কোনো enc_iv নেই) plaintext হিসেবে আছে—সেগুলো আগের মতোই খোলা/ডাউনলোড যায়; নতুন আপলোড সব encrypt হবে।
 - E2E চালু করতে সার্ভার-পরিবর্তনের দরকার নেই; শুধু frontend deploy হলেই চলে।
 
+## ব্র্যান্ড অ্যাসেট (লোগো ও আইকন)
+
+নতুন TeleCloud লোগো এবং PWA আইকনগুলো (`public/telecloud-logo.png`, `public/icons/*`) binary ফাইল—এগুলো `telecloud-drive-source.zip`-এ দেওয়া আছে। ZIP থেকে `public` folder copy করে project-এ বসান; `deploy-cloudflare.ps1` ফাইলগুলো না পেলে স্পষ্ট নির্দেশনা দেখাবে।
+
+
 ## যা আছে
 
 - User ID + password দিয়ে customer login
