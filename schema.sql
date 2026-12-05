@@ -11,6 +11,10 @@ CREATE TABLE IF NOT EXISTS users (
   tg_api_hash TEXT,
   tg_phone TEXT,
   tg_session TEXT,
+  e2ee_key TEXT,
+  e2ee_salt TEXT,
+  e2ee_verifier TEXT,
+  e2ee_updated_at INTEGER,
   created_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
@@ -52,6 +56,8 @@ CREATE TABLE IF NOT EXISTS files (
   is_encrypted INTEGER DEFAULT 0,
   enc_iv TEXT,
   enc_salt TEXT,
+  is_favorite INTEGER DEFAULT 0,
+  deleted_at INTEGER,
   created_at INTEGER DEFAULT (unixepoch())
 );
 
