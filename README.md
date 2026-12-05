@@ -2,6 +2,16 @@
 
 TeleCloud হলো Bengali-first, responsive cloud-drive অ্যাপ। ফাইল ব্যবহারকারীর নিজের **Telegram Saved Messages**-এ যায়; Cloudflare D1-তে শুধু অ্যাকাউন্ট, সেশন, ফোল্ডার/অ্যালবাম ও ফাইলের metadata থাকে—মূল ফাইল থাকে না।
 
+## End-to-end এনক্রিপশন
+
+- **প্রতিটি আপলোড (ড্রাইভ, গ্যালারি, auto-backup) ব্যবহারকারীর ডিভাইসে AES-256-GCM (২৫৬-bit) দিয়ে encrypt হয়ে তারপর Telegram-এ যায়।** Telegram বা Saved Messages-এ ফাইলের আসল content-এর বদলে শুধু ciphertext থাকে; ফাইলের নামও যায় না (Telegram-এ নাম থাকে `telecloud.enc`, caption: "TeleCloud • encrypted backup")।
+- Decrypt হয় শুধু অ্যাপের ভেতরে—preview, download ও gallery thumbnail সব key দিয়ে decrypt করে।
+- Key মডেল: প্রথম আপলোডের আগে একটি **Encryption Key** (কমপক্ষে ৮ অক্ষর) তৈরি হয়। Key device-এর localStorage-এ থাকে ও **লগআউটে মুছে যায়**; Telegram, Cloudflare বা অন্য কোনো সার্ভারে পাঠানো হয় না।
+- নতুন ডিভাইসে একই key দিলে (account-এর verifier-এর সাথে মিলিয়ে) আগের সব encrypted ফাইল খোলা যায়। **Key ভুলে/হারিয়ে ফেললে encrypted ফাইল আর ফেরত পাওয়া যাবে না**—এটা E2E-এর অনিবার্য শর্ত; key নিরাপদে মনে রাখুন।
+- প্রাইভেট ভল্ট আগের মতোই আছে: vault-এর ফাইল Vault PIN-এর সঙ্গে অতিরিক্ত লক হয় (সব ফাইলের মতোই ciphertext হিসেবে Telegram-এ যায়)।
+- এই আপডেটের **আগে** আপলোকৃত ফাইল (is_encrypted=0, কোনো enc_iv নেই) plaintext হিসেবে আছে—সেগুলো আগের মতোই খোলা/ডাউনলোড যায়; নতুন আপলোড সব encrypt হবে।
+- E2E চালু করতে সার্ভার-পরিবর্তনের দরকার নেই; শুধু frontend deploy হলেই চলে।
+
 ## যা আছে
 
 - User ID + password দিয়ে customer login
@@ -12,7 +22,8 @@ TeleCloud হলো Bengali-first, responsive cloud-drive অ্যাপ। ফ
 - অ্যাপের ভেতরেই Telegram API credentials, phone, OTP ও optional 2FA login
 - Saved Messages-এ upload, download ও delete
 - Folder, gallery, album, search, grid/list view ও activity history
-- PIN-সুরক্ষিত Private Vault; upload-এর আগে AES-256-GCM encryption
+- End-to-end এনক্রিপশন: সব আপলোড AES-256-GCM ciphertext হিসেবে Telegram-এ যায়; decrypt শুধু অ্যাপে
+- PIN-সুরক্ষিত Private Vault; vault ফাইল Vault PIN-এর অতিরিক্ত লকে encrypt হয়
 - অ্যাপ খোলা থাকলে নির্বাচিত folder ৩০ সেকেন্ড অন্তর auto-backup scan
 - Cloudflare Worker + D1 backend এবং PWA
 - Capacitor Android ও Electron Windows packaging
@@ -67,7 +78,7 @@ npx wrangler secret put ADMIN_LOGIN_ID
 npx wrangler secret put ADMIN_PASSWORD
 ```
 
-`ADMIN_PASSWORD` কমপক্ষে ১২ অক্ষরের unique, random password ব্যবহার করুন। Secret বা password chat, source code, screenshot বা public issue-এ দেবেন না। Bootstrap admin একবার তৈরি হলে পরবর্তী deploy সেই password বদলায় না।
+`ADMIN_PASSWORD` কমপক্ষে ১২ অক্ষরের unique, random password ব্যবহার করুন। Secret বা password chat, source code, screenshot বা public issue-এ দেবেন না। Existing configured admin-এর password secret-এর সঙ্গে না মিললে বা stored hash/salt ক্ষতিগ্রস্ত হলে, বর্তমান সঠিক `ADMIN_PASSWORD` দিয়ে login করলে Worker সেটি নিরাপদে পুনরায় hash করে repair করবে এবং পুরোনো admin sessions বাতিল করবে। এই recovery শুধু `ADMIN_LOGIN_ID`-এর সঙ্গে মেলে এমন active admin-এর জন্য; customer বা অন্য admin account বদলায় না।
 
 ### 3. Allowed origins ও deploy
 
@@ -157,7 +168,8 @@ Deploy-এর আগে Wrangler secrets সেট করুন। Actions deplo
 - Customer suspension-এর পর existing session-ও 401 পায়।
 - প্রতিটি file/folder/album operation ownership check করে।
 - Vault key device-এ PIN থেকে derive হয়; PIN বা plaintext key Cloudflare-এ যায় না।
-- Telegram session ও Vault PIN একই device-এর অন্য ব্যবহারকারী বা XSS থেকে সম্পূর্ণ নিরাপদ নয়—device security ও trusted deployment জরুরি।
+- E2E Encryption Key-ও device-এ থাকে (লগআউটে মুছে যায়) এবং কোনো সার্ভারে যায় না; server-side কোনো recovery নেই—key হারালে ফাইল হারানো।
+- Telegram session, Vault PIN ও E2E key একই device-এর অন্য ব্যবহারকারী বা XSS থেকে সম্পূর্ণ নিরাপদ নয়—device security ও trusted deployment জরুরি।
 - Telegram session D1-এ থাকে; `TG_SESSION_KEY` দিলে AES-256-GCM এনক্রিপ্টেড। Worker/D1 access পেলে session পাওয়া যেতে পারে—secret ও token সুরক্ষিত রাখুন।
 
 ## Project structure
