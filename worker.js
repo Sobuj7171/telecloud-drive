@@ -1,4 +1,4 @@
-const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8" };
+﻿const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8" };
 const LOGIN_ID = /^[a-zA-Z0-9_.@-]{3,64}$/;
 
 function bytesToBase64(bytes) {
@@ -19,7 +19,7 @@ async function sha256(value) {
 async function hashPassword(password, salt) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", hash: "SHA-256", salt: base64ToBytes(salt), iterations: 120000 },
+    { name: "PBKDF2", hash: "SHA-256", salt: base64ToBytes(salt), iterations: 100000 },
     key,
     256,
   );
@@ -830,3 +830,4 @@ export default {
     return new Response(response.body, { status: response.status, headers });
   },
 };
+
