@@ -65,7 +65,49 @@ export function usePersistentNavigation<T extends string>(
     };
 
     window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
+
+    // CAPACITOR_BACK_PATCHED: Android native hardware/gesture back button
+    let capHandle: { remove: () => void } | null = null;
+    const capApp = (window as unknown as {
+      Capacitor?: {
+        isNativePlatform?: () => boolean;
+        Plugins?: {
+          App?: {
+            addListener: (
+              event: string,
+              cb: (data: { canGoBack?: boolean }) => void
+            ) => Promise<{ remove: () => void }> | { remove: () => void };
+            exitApp?: () => void;
+          };
+        };
+      };
+    }).Capacitor?.Plugins?.App;
+
+    if (capApp?.addListener) {
+      const res = capApp.addListener("backButton", () => {
+        if (view !== defaultView) {
+          isPoppingRef.current = true;
+          setView(defaultView);
+          try {
+            window.history.replaceState({ view: defaultView }, "", `#tab=${defaultView}`);
+          } catch {}
+        } else {
+          capApp.exitApp?.();
+        }
+      });
+      if (res && typeof (res as Promise<{ remove: () => void }>).then === "function") {
+        (res as Promise<{ remove: () => void }>).then((h) => {
+          capHandle = h;
+        }).catch(() => {});
+      } else {
+        capHandle = res as { remove: () => void };
+      }
+    }
+
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      capHandle?.remove?.();
+    };
   }, [view, setView, defaultView, validViews]);
 }
 
