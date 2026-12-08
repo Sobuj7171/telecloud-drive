@@ -1039,6 +1039,21 @@ export default function App() {
             </section>
           )}
 
+          {view === "cinema" && (
+            <CinemaView
+              movies={files.filter((f) => f.mime_type?.startsWith("video/") || /\.(mp4|mkv|webm|mov|avi)$/i.test(f.name)) as any}
+              onPlayMovie={(movie: any) => {
+                const f = files.find((x) => x.id === movie.id);
+                if (f) openPreview(f);
+              }}
+              onUploadMovieClick={() => {
+                (document.querySelector('input[type="file"]') as HTMLInputElement | null)?.click();
+              }}
+              onSaveMovieMetadata={async () => {
+                await refreshDrive();
+              }}
+            />
+          )}
           {view === "settings" && (
             <div className="settings-layout">
               <Suspense fallback={<section className="settings-section"><LoaderCircle className="spin" size={24} /></section>}>
