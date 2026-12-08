@@ -26,7 +26,7 @@ export default defineConfig({
           { src: "icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
         ],
       },
-      workbox: { navigateFallback: "index.html", maximumFileSizeToCacheInBytes: 5000000 },
+      workbox: { mode: "development", navigateFallback: "index.html", maximumFileSizeToCacheInBytes: 5000000 },
     }),
   ],
   server: { port: 3000 },
