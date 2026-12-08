@@ -1,8 +1,3 @@
-import { PhotosTimelineView, PhotoTimelineItem } from "./components/PhotosTimelineView";
-import { VaultLockView } from "./components/VaultLockView";
-import { generateImageThumbnail } from "./lib/mediaThumb";
-import { CinemaView, CinemaItem } from "./components/CinemaView";
-import { MovieMetadata } from "./lib/tmdb";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import * as XLSX from "xlsx";
 import {
@@ -1376,9 +1371,6 @@ export async function preparePhotoUploadWithThumb(file: File) {
 
 
 // === TeleCloud v3 Direct Photos & Vault Integration ===
-import { PhotosTimelineView, PhotoTimelineItem } from "./components/PhotosTimelineView";
-import { VaultLockView } from "./components/VaultLockView";
-import { generateImageThumbnail } from "./lib/mediaThumb";
 
 export interface UploadWithThumbPayload {
   file: File;

@@ -1,11 +1,6 @@
 import React, { useMemo, useState } from "react";
-import {
-  fetchMovieMetadataFromTmdb,
-  getTmdbApiKey,
-  guessTitleFromFilename,
-  MovieMetadata,
-  setTmdbApiKey,
-} from "../lib/tmdb";
+import { fetchFromTmdb, getTmdbApiKey, guessTitleFromFilename, MovieMetadata, setTmdbApiKey } from "../lib/tmdb";
+import type { MovieMetadata } from "../lib/tmdb";
 
 export interface CinemaItem {
   id: string;
