@@ -692,3 +692,41 @@ html, body {
     bottom: 90px;
   }
 }
+
+/* === Safe Area & Mobile Nav Fix === */
+.topbar {
+  height: auto;
+  min-height: 69px;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+@media (max-width: 700px) {
+  .topbar {
+    height: auto;
+    min-height: 61px;
+    padding: max(env(safe-area-inset-top, 0px), 10px) 15px 10px;
+  }
+  .sidebar {
+    padding-top: calc(25px + env(safe-area-inset-top, 0px));
+  }
+  .login-form-area {
+    padding-top: calc(28px + env(safe-area-inset-top, 0px));
+  }
+  .mobile-nav {
+    gap: 2px;
+  }
+  .mobile-nav button {
+    min-width: 0;
+    flex: 1 1 0;
+    padding: 4px 2px;
+    font-size: 9px;
+  }
+  .is-capacitor-app .topbar {
+    padding: max(env(safe-area-inset-top, 0px), 40px) 15px 10px;
+  }
+  .is-capacitor-app .sidebar {
+    padding-top: calc(18px + max(env(safe-area-inset-top, 0px), 40px));
+  }
+  .is-capacitor-app .login-form-area {
+    padding-top: calc(20px + max(env(safe-area-inset-top, 0px), 40px));
+  }
+}
