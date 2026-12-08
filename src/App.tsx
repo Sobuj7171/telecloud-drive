@@ -1509,3 +1509,110 @@ export const TELECLOUD_NAV_ITEMS: Array<{ key: TeleCloudTabKey; label: string; i
   { key: "trash", label: "ট্র্যাশ", icon: "🗑️" },
   { key: "activity", label: "অ্যাক্টিভিটি", icon: "📈" },
 ];
+
+// === TeleCloud v3 Live Cinema JSX Wire ===
+import React, { useEffect } from "react";
+import { CinemaView } from "./components/CinemaView";
+import type { CinemaItem, MovieMetadata } from "./components/CinemaView";
+
+export interface LiveCinemaTabProps {
+  activeTab: string;
+  onSelectTab: (tab: string) => void;
+  files: Array<CinemaItem & { mime_type?: string; space_type?: string }>;
+  onPlayMovie: (movie: CinemaItem) => void;
+  onUploadMovieClick: () => void;
+  onSaveMovieMetadata: (movieId: string, meta: MovieMetadata) => Promise<void>;
+  videoElement?: HTMLVideoElement | null;
+  activeMovie?: CinemaItem | null;
+  authHeaders?: Record<string, string>;
+}
+
+export const CinemaNavButton: React.FC<{
+  active: boolean;
+  onClick: () => void;
+}> = ({ active, onClick }) => (
+  <button
+    type="button"
+    className={active ? "active" : ""}
+    onClick={onClick}
+  >
+    <span>🎬</span>
+    <span>সিনেমা</span>
+  </button>
+);
+
+export const LiveCinemaWorkspace: React.FC<LiveCinemaTabProps> = ({
+  activeTab,
+  files,
+  onPlayMovie,
+  onUploadMovieClick,
+  onSaveMovieMetadata,
+  videoElement,
+  activeMovie,
+  authHeaders = {},
+}) => {
+  useEffect(() => {
+    if (!activeMovie || !videoElement) return;
+    let lastSaved = 0;
+
+    const onLoaded = () => {
+      if (
+        (activeMovie.watched_sec || 0) > 10 &&
+        (!videoElement.duration || (activeMovie.watched_sec || 0) < videoElement.duration - 5)
+      ) {
+        videoElement.currentTime = activeMovie.watched_sec || 0;
+      }
+    };
+
+    const saveNow = (force = false) => {
+      const nowSec = Math.floor(videoElement.currentTime || 0);
+      const durSec = Math.floor(videoElement.duration || activeMovie.duration_sec || 0);
+      if (nowSec > 2 && (force || Math.abs(nowSec - lastSaved) >= 10)) {
+        lastSaved = nowSec;
+        fetch("/api/watch-progress", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...authHeaders },
+          body: JSON.stringify({
+            file_id: activeMovie.id,
+            watched_sec: nowSec,
+            duration_sec: durSec,
+          }),
+        }).catch(() => {});
+      }
+    };
+
+    const onTimeUpdate = () => saveNow(false);
+    const onPause = () => saveNow(true);
+    const onEnded = () => saveNow(true);
+
+    videoElement.addEventListener("loadedmetadata", onLoaded);
+    videoElement.addEventListener("timeupdate", onTimeUpdate);
+    videoElement.addEventListener("pause", onPause);
+    videoElement.addEventListener("ended", onEnded);
+
+    return () => {
+      saveNow(true);
+      videoElement.removeEventListener("loadedmetadata", onLoaded);
+      videoElement.removeEventListener("timeupdate", onTimeUpdate);
+      videoElement.removeEventListener("pause", onPause);
+      videoElement.removeEventListener("ended", onEnded);
+    };
+  }, [activeMovie, videoElement, authHeaders]);
+
+  if (activeTab !== "cinema") return null;
+
+  const movieItems: CinemaItem[] = files.filter((f) => {
+    if (f.space_type === "vault") return false;
+    if (f.space_type === "cinema") return true;
+    return Boolean(f.mime_type?.startsWith("video/") || f.tmdb_id || f.poster_url);
+  });
+
+  return (
+    <CinemaView
+      movies={movieItems}
+      onPlayMovie={onPlayMovie}
+      onUploadMovieClick={onUploadMovieClick}
+      onSaveMovieMetadata={onSaveMovieMetadata}
+    />
+  );
+};
