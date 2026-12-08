@@ -1373,11 +1373,9 @@ export async function preparePhotoUploadWithThumb(file: File) {
   return { file, thumb_b64 };
 }
 
-export { PhotosTimelineView, VaultLockView };
-export type { PhotoTimelineItem };
+
 
 // === TeleCloud v3 Direct Photos & Vault Integration ===
-import React, { useEffect, useState } from "react";
 import { PhotosTimelineView, PhotoTimelineItem } from "./components/PhotosTimelineView";
 import { VaultLockView } from "./components/VaultLockView";
 import { generateImageThumbnail } from "./lib/mediaThumb";
