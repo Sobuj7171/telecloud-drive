@@ -730,3 +730,159 @@ html, body {
     padding-top: calc(20px + max(env(safe-area-inset-top, 0px), 40px));
   }
 }
+
+/* === TeleCloud Dark Liquid Glass Theme (Auto System Dark Mode) === */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #070B18;
+    --surface-1: rgba(20, 29, 54, 0.56);
+    --surface-2: rgba(26, 38, 70, 0.48);
+    --surface-3: rgba(38, 56, 102, 0.55);
+    --ink-1: #F2F6FF;
+    --ink-2: #B0C0E0;
+    --ink-3: #7A8DB5;
+    --line: rgba(255, 255, 255, 0.14);
+    --mint: #3898FF;
+    --mint-dark: rgba(56, 152, 255, 0.2);
+    --mint-ink: #FFFFFF;
+    --glass-bg: rgba(18, 27, 52, 0.52);
+    --glass-bg-strong: rgba(26, 39, 74, 0.72);
+    --glass-border: 1px solid rgba(255, 255, 255, 0.14);
+    --glass-shadow: 0 14px 40px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.18), inset 0 -1px 1px rgba(0, 0, 0, 0.35);
+    --glass-blur: blur(28px) saturate(180%);
+  }
+
+  html, body {
+    background-color: #060A16;
+    background-image:
+      radial-gradient(at 12% 10%, rgba(0, 122, 255, 0.28) 0px, transparent 48%),
+      radial-gradient(at 88% 14%, rgba(56, 198, 255, 0.18) 0px, transparent 44%),
+      radial-gradient(at 84% 86%, rgba(255, 94, 26, 0.16) 0px, transparent 46%),
+      radial-gradient(at 14% 85%, rgba(64, 96, 255, 0.20) 0px, transparent 50%);
+    color: var(--ink-1);
+  }
+
+  .brand-logo {
+    background: #0B132B;
+    border-color: rgba(255, 255, 255, 0.22);
+    box-shadow: 0 8px 22px rgba(0, 122, 255, 0.32), inset 0 1px 1px rgba(255, 255, 255, 0.25);
+  }
+
+  .primary-button {
+    background: linear-gradient(180deg, rgba(46, 156, 255, 0.95) 0%, rgba(0, 102, 255, 0.95) 100%);
+    border-color: rgba(255, 255, 255, 0.28);
+    box-shadow: 0 8px 24px rgba(0, 122, 255, 0.42), inset 0 1.5px 1px rgba(255, 255, 255, 0.4);
+  }
+
+  .secondary-button {
+    color: var(--ink-1);
+    background: rgba(255, 255, 255, 0.08);
+    border: var(--glass-border);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), inset 0 1px 1px rgba(255, 255, 255, 0.16);
+  }
+  .secondary-button:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.15);
+  }
+  .icon-button:hover {
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  .login-card {
+    background: rgba(15, 23, 46, 0.68);
+    border: var(--glass-border);
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.6), inset 0 1.5px 1px rgba(255, 255, 255, 0.2);
+  }
+  .input-wrap, .text-input {
+    background: rgba(8, 14, 30, 0.65);
+    border-color: rgba(255, 255, 255, 0.14);
+    color: var(--ink-1);
+  }
+  .input-wrap:focus-within, .text-input:focus {
+    background: rgba(12, 20, 42, 0.9);
+    border-color: var(--mint);
+    box-shadow: 0 0 0 4px rgba(56, 152, 255, 0.22);
+  }
+
+  .sidebar {
+    background: rgba(12, 18, 36, 0.68);
+    border-right: var(--glass-border);
+    box-shadow: 8px 0 36px rgba(0, 0, 0, 0.45);
+  }
+  .main-nav button:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .main-nav button.active {
+    background: rgba(56, 152, 255, 0.2);
+    color: #66B5FF;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25), inset 0 1px 1px rgba(255, 255, 255, 0.2);
+  }
+
+  .topbar {
+    background: rgba(8, 13, 28, 0.58);
+    border-bottom: var(--glass-border);
+  }
+  .search-box {
+    background: rgba(255, 255, 255, 0.08);
+    border: var(--glass-border);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28), inset 0 1px 1px rgba(255, 255, 255, 0.14);
+  }
+  .search-box:focus-within {
+    background: rgba(20, 30, 58, 0.85);
+    border-color: rgba(56, 152, 255, 0.65);
+  }
+
+  .folder-item:hover,
+  .file-grid-item:hover {
+    background: var(--glass-bg-strong);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), inset 0 1.5px 1px rgba(255, 255, 255, 0.24);
+  }
+
+  .file-row {
+    border-top-color: rgba(255, 255, 255, 0.08);
+  }
+  .file-row:hover {
+    background: rgba(255, 255, 255, 0.07);
+  }
+  .file-type {
+    background: linear-gradient(135deg, rgba(56, 152, 255, 0.24), rgba(56, 198, 255, 0.16));
+    color: #66B5FF;
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.18);
+  }
+
+  .empty-state {
+    background: rgba(16, 24, 48, 0.45);
+    border-color: rgba(56, 152, 255, 0.3);
+  }
+
+  .modal-backdrop {
+    background: rgba(2, 6, 18, 0.65);
+  }
+  .modal-panel {
+    background: rgba(16, 24, 48, 0.86);
+    border: var(--glass-border);
+    box-shadow: 0 28px 90px rgba(0, 0, 0, 0.72), inset 0 1.5px 1px rgba(255, 255, 255, 0.2);
+  }
+  .modal-header {
+    background: rgba(10, 16, 34, 0.55);
+    border-bottom-color: rgba(255, 255, 255, 0.1);
+  }
+  .toast {
+    background: rgba(20, 30, 58, 0.88);
+    color: var(--ink-1);
+    border: var(--glass-border);
+    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.2);
+  }
+
+  @media (max-width: 700px) {
+    .mobile-nav {
+      background: rgba(15, 23, 46, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.58), inset 0 1.5px 1px rgba(255, 255, 255, 0.22);
+    }
+    .mobile-nav button.active {
+      background: rgba(56, 152, 255, 0.24);
+      color: #66B5FF;
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.22);
+    }
+  }
+}
