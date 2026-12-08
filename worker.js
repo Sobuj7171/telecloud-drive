@@ -832,3 +832,102 @@ export default {
   },
 };
 
+// === TeleCloud v3 Spaces, Cinema Progress & Vault API ===
+async function handleV3Routes(request, env, url, user) {
+  const path = url.pathname;
+  const method = request.method.toUpperCase();
+
+  // Ensure tables exist safely
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS user_spaces (user_id TEXT NOT NULL, space_key TEXT NOT NULL, tg_channel_id TEXT NOT NULL DEFAULT '', e2ee_required INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, space_key))"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS vault_settings (user_id TEXT PRIMARY KEY, pin_hash TEXT NOT NULL, auto_lock_sec INTEGER NOT NULL DEFAULT 60, updated_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS secret_notes (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, title TEXT NOT NULL, cipher_blob TEXT NOT NULL, iv TEXT NOT NULL, updated_at INTEGER NOT NULL)")
+  ]);
+
+  // 1. Get / Save Telegram channel mapping per space (photos | cinema | vault)
+  if (path === "/api/spaces" && method === "GET") {
+    const rows = await env.DB.prepare("SELECT space_key, tg_channel_id, e2ee_required FROM user_spaces WHERE user_id = ?").bind(user.id).all();
+    return Response.json({ spaces: rows.results || [] });
+  }
+
+  if (path === "/api/spaces" && method === "PUT") {
+    const body = await request.json();
+    const spaceKey = String(body.space_key || "").trim();
+    if (!["photos", "cinema", "vault", "drive"].includes(spaceKey)) {
+      return Response.json({ error: "Invalid space_key" }, { status: 400 });
+    }
+    const tgChannelId = String(body.tg_channel_id || "").trim();
+    const e2eeRequired = body.e2ee_required ? 1 : 0;
+    const now = Date.now();
+    await env.DB.prepare(
+      "INSERT INTO user_spaces (user_id, space_key, tg_channel_id, e2ee_required, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, space_key) DO UPDATE SET tg_channel_id = excluded.tg_channel_id, e2ee_required = excluded.e2ee_required, updated_at = excluded.updated_at"
+    ).bind(user.id, spaceKey, tgChannelId, e2eeRequired, now).run();
+    return Response.json({ ok: true, space_key: spaceKey, tg_channel_id: tgChannelId, e2ee_required: e2eeRequired });
+  }
+
+  // 2. Save Netflix-style watch progress (Continue Watching)
+  if (path === "/api/watch-progress" && method === "POST") {
+    const body = await request.json();
+    const fileId = String(body.file_id || "");
+    const watchedSec = Math.max(0, Number(body.watched_sec || 0));
+    const durationSec = Math.max(0, Number(body.duration_sec || 0));
+    if (!fileId) return Response.json({ error: "file_id required" }, { status: 400 });
+    await env.DB.prepare(
+      "UPDATE files SET watched_sec = ?, duration_sec = CASE WHEN ? > 0 THEN ? ELSE duration_sec END WHERE id = ? AND user_id = ?"
+    ).bind(watchedSec, durationSec, durationSec, fileId, user.id).run();
+    return Response.json({ ok: true, file_id: fileId, watched_sec: watchedSec });
+  }
+
+  // 3. Vault PIN setup & verify
+  if (path === "/api/vault/status" && method === "GET") {
+    const row = await env.DB.prepare("SELECT auto_lock_sec, updated_at FROM vault_settings WHERE user_id = ?").bind(user.id).first();
+    return Response.json({ configured: Boolean(row), auto_lock_sec: row?.auto_lock_sec ?? 60 });
+  }
+
+  if (path === "/api/vault/pin" && method === "POST") {
+    const body = await request.json();
+    const pinHash = String(body.pin_hash || "").trim();
+    const autoLockSec = Math.max(15, Math.min(3600, Number(body.auto_lock_sec || 60)));
+    if (pinHash.length < 16) return Response.json({ error: "Valid pin_hash required" }, { status: 400 });
+    await env.DB.prepare(
+      "INSERT INTO vault_settings (user_id, pin_hash, auto_lock_sec, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET pin_hash = excluded.pin_hash, auto_lock_sec = excluded.auto_lock_sec, updated_at = excluded.updated_at"
+    ).bind(user.id, pinHash, autoLockSec, Date.now()).run();
+    return Response.json({ ok: true, auto_lock_sec: autoLockSec });
+  }
+
+  if (path === "/api/vault/verify" && method === "POST") {
+    const body = await request.json();
+    const pinHash = String(body.pin_hash || "").trim();
+    const row = await env.DB.prepare("SELECT pin_hash, auto_lock_sec FROM vault_settings WHERE user_id = ?").bind(user.id).first();
+    if (!row) return Response.json({ ok: true, unlocked: true, configured: false });
+    const match = row.pin_hash === pinHash;
+    return Response.json({ ok: match, unlocked: match, auto_lock_sec: row.auto_lock_sec }, { status: match ? 200 : 401 });
+  }
+
+  // 4. Secret Vault Notes
+  if (path === "/api/notes" && method === "GET") {
+    const rows = await env.DB.prepare("SELECT id, title, cipher_blob, iv, updated_at FROM secret_notes WHERE user_id = ? ORDER BY updated_at DESC").bind(user.id).all();
+    return Response.json({ notes: rows.results || [] });
+  }
+
+  if (path === "/api/notes" && method === "POST") {
+    const body = await request.json();
+    const id = String(body.id || crypto.randomUUID());
+    const title = String(body.title || "Untitled Note").slice(0, 120);
+    const cipherBlob = String(body.cipher_blob || "");
+    const iv = String(body.iv || "");
+    if (!cipherBlob || !iv) return Response.json({ error: "cipher_blob and iv required" }, { status: 400 });
+    await env.DB.prepare(
+      "INSERT INTO secret_notes (id, user_id, title, cipher_blob, iv, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET title = excluded.title, cipher_blob = excluded.cipher_blob, iv = excluded.iv, updated_at = excluded.updated_at"
+    ).bind(id, user.id, title, cipherBlob, iv, Date.now()).run();
+    return Response.json({ ok: true, id });
+  }
+
+  if (path.startsWith("/api/notes/") && method === "DELETE") {
+    const noteId = decodeURIComponent(path.replace("/api/notes/", ""));
+    await env.DB.prepare("DELETE FROM secret_notes WHERE id = ? AND user_id = ?").bind(noteId, user.id).run();
+    return Response.json({ ok: true, deleted: noteId });
+  }
+
+  return null;
+}
