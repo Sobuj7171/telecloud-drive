@@ -6,7 +6,7 @@ import {
   HardDrive, ImagePlus, LayoutGrid, List, LoaderCircle, LockKeyhole, LogOut, Menu,
   MoreHorizontal, Plus, Search, Send, Settings, ShieldCheck, Trash2, Upload, Users, X,
   Star, RotateCcw, KeyRound, Pencil, FolderInput,
-} from "lucide-react";
+, Film } from "lucide-react";
 import Login from "./components/Login";
 import Modal from "./components/Modal";
 const TelegramSettings = lazy(() => import("./components/TelegramSettings"));
@@ -25,7 +25,7 @@ const navItems: { id: ViewName; label: string; icon: typeof HardDrive }[] = [
   { id: "gallery", label: "গ্যালারি", icon: GalleryVerticalEnd },
   { id: "albums", label: "অ্যালবাম", icon: AlbumIcon },
   { id: "vault", label: "প্রাইভেট ভল্ট", icon: LockKeyhole },
-  /* TELECLOUD_CINEMA_MENU_INJECTED */ { key: "cinema", label: "সিনেমা", icon: "🎬" },
+  { id: "cinema" as ViewName, label: "সিনেমা", icon: Film },
   { id: "favorites", label: "ফেভারিট", icon: Star },
   { id: "trash", label: "ট্র্যাশ", icon: Trash2 },
   { id: "activity", label: "অ্যাক্টিভিটি", icon: ActivityIcon },
