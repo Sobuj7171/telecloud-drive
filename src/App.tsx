@@ -8,6 +8,7 @@ import {
   Star, RotateCcw, KeyRound, Pencil, FolderInput,
 } from "lucide-react";
 import Login from "./components/Login";
+import { getSavedView, usePersistentNavigation, usePullToRefresh } from "./hooks/useMobileUX";
 import Modal from "./components/Modal";
 const TelegramSettings = lazy(() => import("./components/TelegramSettings"));
 import AdminPanel from "./components/AdminPanel";
@@ -106,7 +107,10 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(Boolean(getToken()));
   const [identity, setIdentity] = useState<TelegramIdentity | null>(null);
-  const [view, setView] = useState<ViewName>("drive");
+  const ALL_VIEWS = ["drive", "photos", "albums", "vault", "favorites", "trash", "activity", "settings"] as const;
+  const [view, setView] = useState<ViewName>(() => getSavedView("drive", ALL_VIEWS as unknown as ViewName[]));
+  usePersistentNavigation(view, setView, "drive", ALL_VIEWS as unknown as ViewName[]);
+  usePullToRefresh(() => refreshDrive());
   const [folders, setFolders] = useState<FolderType[]>([]);
   const [files, setFiles] = useState<CloudFile[]>([]);
   const [allFiles, setAllFiles] = useState<CloudFile[]>([]);
