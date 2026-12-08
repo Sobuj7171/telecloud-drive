@@ -1368,9 +1368,14 @@ export async function preparePhotoUploadWithThumb(file: File) {
   return { file, thumb_b64 };
 }
 
-
-
 // === TeleCloud v3 Direct Photos & Vault Integration ===
+import { PhotosTimelineView } from "./components/PhotosTimelineView";
+import type { PhotoTimelineItem } from "./components/PhotosTimelineView";
+import { VaultLockView } from "./components/VaultLockView";
+import { generateImageThumbnail } from "./lib/mediaThumb";
+import { CinemaView } from "./components/CinemaView";
+import type { CinemaItem } from "./components/CinemaView";
+import type { MovieMetadata } from "./lib/tmdb";
 
 export interface UploadWithThumbPayload {
   file: File;
@@ -1450,7 +1455,7 @@ export const TeleCloudV3Section: React.FC<TeleCloudV3SectionProps> = ({
       isConfigured={vaultConfigured}
       autoLockSec={autoLockSec}
       onUnlockSuccess={() => {}}
-      onSavePin={async (pinHash, nextLockSec) => {
+      onSavePin={async (pinHash: string, nextLockSec: number) => {
         const res = await fetch("/api/vault/pin", {
           method: "POST",
           headers: { "Content-Type": "application/json" },

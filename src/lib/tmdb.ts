@@ -66,3 +66,5 @@ export async function fetchMovieMetadataFromTmdb(
     overview: first.overview || "",
   };
 }
+
+export const fetchFromTmdb = fetchMovieMetadataFromTmdb;
