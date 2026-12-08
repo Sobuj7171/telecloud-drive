@@ -2,6 +2,9 @@
   "appId": "com.mohammadia.telecloud",
   "appName": "TeleCloud",
   "webDir": "dist",
-  "server": { "androidScheme": "https" },
+  "server": {
+    "url": "https://telecloud-drive.nuruzzaman7171.workers.dev",
+    "androidScheme": "https"
+  },
   "android": { "allowMixedContent": false }
 }
