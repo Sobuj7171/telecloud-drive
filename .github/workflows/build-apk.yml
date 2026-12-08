@@ -37,6 +37,14 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Generate Android Launcher Icons & Splash from Logo
+        run: |
+          command -v convert >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y imagemagick)
+          mkdir -p assets
+          convert public/telecloud-logo.png -gravity center -crop 94%x94%+0+0 +repage -resize 1024x1024! assets/icon-only.png
+          convert -size 2732x2732 xc:"#ECF3FF" \( assets/icon-only.png -resize 900x900 \) -gravity center -composite assets/splash.png
+          npx --yes @capacitor/assets generate --android --iconBackgroundColor '#FFFFFF' --splashBackgroundColor '#ECF3FF'
+
       - name: Build Debug APK
         run: |
           chmod +x android/gradlew
