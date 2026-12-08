@@ -1,5 +1,5 @@
 export type Role = "admin" | "customer";
-export type ViewName = "drive" | "gallery" | "albums" | "vault" | "favorites" | "trash" | "activity" | "settings";
+export type ViewName = "drive" | "gallery" | "albums" | "vault" | "favorites" | "trash" | "activity" | "settings" | "cinema";
 
 export interface User {
   id: string;

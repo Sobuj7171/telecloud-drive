@@ -5,7 +5,7 @@ import {
   File as FileIcon, FileAudio, FileImage, FileText, FileVideo, Folder, FolderPlus, GalleryVerticalEnd,
   HardDrive, ImagePlus, LayoutGrid, List, LoaderCircle, LockKeyhole, LogOut, Menu,
   MoreHorizontal, Plus, Search, Send, Settings, ShieldCheck, Trash2, Upload, Users, X,
-  Star, RotateCcw, KeyRound, Pencil, FolderInput,
+  Star, RotateCcw, KeyRound, Pencil, FolderInput, Film,
 } from "lucide-react";
 import Login from "./components/Login";
 import { getSavedView, usePersistentNavigation, usePullToRefresh } from "./hooks/useMobileUX";
@@ -26,13 +26,14 @@ const navItems: { id: ViewName; label: string; icon: typeof HardDrive }[] = [
   { id: "gallery", label: "গ্যালারি", icon: GalleryVerticalEnd },
   { id: "albums", label: "অ্যালবাম", icon: AlbumIcon },
   { id: "vault", label: "প্রাইভেট ভল্ট", icon: LockKeyhole },
+  { id: "cinema", label: "সিনেমা", icon: Film },
   { id: "favorites", label: "ফেভারিট", icon: Star },
   { id: "trash", label: "ট্র্যাশ", icon: Trash2 },
   { id: "activity", label: "অ্যাক্টিভিটি", icon: ActivityIcon },
 ];
 
 const viewTitles: Record<ViewName, string> = {
-  drive: "আমার ড্রাইভ", gallery: "গ্যালারি", albums: "ফটো অ্যালবাম", vault: "প্রাইভেট ভল্ট",
+  drive: "আমার ড্রাইভ", gallery: "গ্যালারি", albums: "ফটো অ্যালবাম", vault: "প্রাইভেট ভল্ট", cinema: "সিনেমা",
   favorites: "ফেভারিট ফাইল", trash: "ট্র্যাশ",
   activity: "অ্যাক্টিভিটি", settings: "সেটিংস",
 };
@@ -107,7 +108,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(Boolean(getToken()));
   const [identity, setIdentity] = useState<TelegramIdentity | null>(null);
-  const ALL_VIEWS = ["drive", "photos", "albums", "vault", "favorites", "trash", "activity", "settings"] as const;
+  const ALL_VIEWS = ["drive", "gallery", "albums", "vault", "cinema", "favorites", "trash", "activity", "settings"] as const;
   const [view, setView] = useState<ViewName>(() => getSavedView("drive", ALL_VIEWS as unknown as ViewName[]));
   usePersistentNavigation(view, setView, "drive", ALL_VIEWS as unknown as ViewName[]);
   usePullToRefresh(() => refreshDrive());
