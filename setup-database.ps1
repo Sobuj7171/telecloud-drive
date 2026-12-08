@@ -48,7 +48,8 @@ $existingColumns = @(Get-TableColumns -Table "users")
 foreach ($column in $requiredColumns) {
   if ($existingColumns -notcontains $column) {
     Write-Host "  Adding users.$column" -ForegroundColor Yellow
-    & npx.cmd wrangler d1 execute $Database --remote --command "ALTER TABLE users ADD COLUMN $column TEXT"
+    $type = if ($column -eq "e2ee_updated_at") { "INTEGER" } else { "TEXT" }
+    & npx.cmd wrangler d1 execute $Database --remote --command "ALTER TABLE users ADD COLUMN $column $type"
     Assert-NativeSuccess "Adding users.$column"
     $existingColumns += $column
   }

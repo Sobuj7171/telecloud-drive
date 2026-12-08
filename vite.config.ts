@@ -2,12 +2,10 @@ import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
-import { inspectAttr } from "kimi-plugin-inspect-react";
 
 export default defineConfig({
   base: "./",
   plugins: [
-    inspectAttr(),
     react(),
     VitePWA({
       registerType: "autoUpdate",

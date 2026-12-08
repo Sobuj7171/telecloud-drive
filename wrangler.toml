@@ -12,4 +12,4 @@ database_name = "telecloud_db"
 database_id = "de7e6ab2-75fa-46d6-a882-7b440ef35c61"
 
 [vars]
-APP_ORIGINS = "https://telecloud-drive.nuruzzaman7171.workers.dev/"
+APP_ORIGINS = "https://telecloud-drive.nuruzzaman7171.workers.dev,https://localhost,capacitor://localhost"

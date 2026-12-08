@@ -49,7 +49,7 @@ function cors(request, env) {
   const origin = request.headers.get("Origin");
   const allowed = String(env.APP_ORIGINS || "").split(",").map((item) => item.trim()).filter(Boolean);
   const headers = {
-    "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS",
+    "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type,Authorization",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
@@ -676,8 +676,9 @@ async function api(request, env) {
 
   if (path === "/api/folders" && method === "DELETE") {
     const id = cleanName(url.searchParams.get("id"), 64);
-    const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM files WHERE folder_id = ? AND user_id = ?").bind(id, userId).first();
+    const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM files WHERE folder_id = ? AND user_id = ? AND deleted_at IS NULL").bind(id, userId).first();
     if (Number(count?.count || 0) > 0) return reply(request, env, { ok: false, error: "ফোল্ডারের ফাইল আগে মুছুন" }, 409);
+    await env.DB.prepare("UPDATE files SET folder_id = NULL WHERE folder_id = ? AND user_id = ? AND deleted_at IS NOT NULL").bind(id, userId).run();
     await env.DB.prepare("DELETE FROM folders WHERE id = ? AND user_id = ?").bind(id, userId).run();
     await activity(env, userId, "folder_deleted", id);
     return reply(request, env, { ok: true });
