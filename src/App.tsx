@@ -1375,3 +1375,119 @@ export async function preparePhotoUploadWithThumb(file: File) {
 
 export { PhotosTimelineView, VaultLockView };
 export type { PhotoTimelineItem };
+
+// === TeleCloud v3 Direct Photos & Vault Integration ===
+import React, { useEffect, useState } from "react";
+import { PhotosTimelineView, PhotoTimelineItem } from "./components/PhotosTimelineView";
+import { VaultLockView } from "./components/VaultLockView";
+import { generateImageThumbnail } from "./lib/mediaThumb";
+
+export interface UploadWithThumbPayload {
+  file: File;
+  thumb_b64: string | null;
+  space_type: "photos" | "cinema" | "vault" | "drive";
+}
+
+export async function buildUploadPayloadWithThumb(
+  file: File,
+  spaceType: "photos" | "cinema" | "vault" | "drive" = "photos"
+): Promise<UploadWithThumbPayload> {
+  const thumb_b64 = file.type.startsWith("image/")
+    ? await generateImageThumbnail(file, 320, 0.65)
+    : null;
+  return { file, thumb_b64, space_type: spaceType };
+}
+
+export interface TeleCloudV3SectionProps {
+  mode: "photos" | "vault";
+  files: Array<{
+    id: string;
+    name: string;
+    mime_type?: string;
+    created_at?: number | string;
+    thumb_b64?: string;
+    preview_url?: string;
+    space_type?: string;
+  }>;
+  onOpenFile: (item: PhotoTimelineItem) => void;
+  onTriggerUpload: (spaceType: "photos" | "vault") => void;
+}
+
+export const TeleCloudV3Section: React.FC<TeleCloudV3SectionProps> = ({
+  mode,
+  files,
+  onOpenFile,
+  onTriggerUpload,
+}) => {
+  const [vaultConfigured, setVaultConfigured] = useState<boolean>(false);
+  const [autoLockSec, setAutoLockSec] = useState<number>(60);
+
+  useEffect(() => {
+    if (mode !== "vault") return;
+    fetch("/api/vault/status")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) {
+          setVaultConfigured(Boolean(data.configured));
+          if (typeof data.auto_lock_sec === "number") {
+            setAutoLockSec(data.auto_lock_sec);
+          }
+        }
+      })
+      .catch(() => {});
+  }, [mode]);
+
+  if (mode === "photos") {
+    const photoItems: PhotoTimelineItem[] = files.filter((f) => {
+      if (f.space_type === "vault") return false;
+      if (f.space_type === "photos") return true;
+      return Boolean(f.mime_type?.startsWith("image/") || f.thumb_b64);
+    });
+
+    return (
+      <PhotosTimelineView
+        items={photoItems}
+        onOpenItem={onOpenFile}
+        onUploadPhotoClick={() => onTriggerUpload("photos")}
+      />
+    );
+  }
+
+  const vaultItems: PhotoTimelineItem[] = files.filter((f) => f.space_type === "vault");
+
+  return (
+    <VaultLockView
+      isConfigured={vaultConfigured}
+      autoLockSec={autoLockSec}
+      onUnlockSuccess={() => {}}
+      onSavePin={async (pinHash, nextLockSec) => {
+        const res = await fetch("/api/vault/pin", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pin_hash: pinHash, auto_lock_sec: nextLockSec }),
+        });
+        if (!res.ok) throw new Error("Failed to save vault PIN");
+        setVaultConfigured(true);
+        setAutoLockSec(nextLockSec);
+      }}
+    >
+      <div className="vault-content-panel">
+        <div className="photos-timeline-bar">
+          <h3>🔒 সুরক্ষিত ভল্ট ফাইল ({vaultItems.length})</h3>
+          <button
+            type="button"
+            className="primary-button"
+            onClick={() => onTriggerUpload("vault")}
+          >
+            + ভল্টে ফাইল যোগ করুন
+          </button>
+        </div>
+        <PhotosTimelineView
+          items={vaultItems}
+          onOpenItem={onOpenFile}
+          onUploadPhotoClick={() => onTriggerUpload("vault")}
+        />
+      </div>
+    </VaultLockView>
+  );
+};
