@@ -1,3 +1,5 @@
+import { CinemaView, CinemaItem } from "./components/CinemaView";
+import { MovieMetadata } from "./lib/tmdb";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import * as XLSX from "xlsx";
 import {
@@ -1298,3 +1300,66 @@ export default function App() {
     </div>
   );
 }
+
+// === TeleCloud v3 Cinema Connection ===
+export async function saveMovieWatchProgress(
+  fileId: string,
+  watchedSec: number,
+  durationSec: number,
+  authHeaders: Record<string, string> = {}
+): Promise<void> {
+  if (!fileId) return;
+  await fetch("/api/watch-progress", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders },
+    body: JSON.stringify({
+      file_id: fileId,
+      watched_sec: Math.floor(watchedSec),
+      duration_sec: Math.floor(durationSec),
+    }),
+  });
+}
+
+export function attachVideoResumeTracker(
+  videoEl: HTMLVideoElement | null,
+  movie: CinemaItem,
+  authHeaders: Record<string, string> = {}
+): () => void {
+  if (!videoEl) return () => {};
+  let lastSaved = 0;
+
+  const onLoadedMetadata = () => {
+    if ((movie.watched_sec || 0) > 10 && (!videoEl.duration || (movie.watched_sec || 0) < videoEl.duration - 5)) {
+      videoEl.currentTime = movie.watched_sec || 0;
+    }
+  };
+
+  const persist = (force = false) => {
+    const nowSec = videoEl.currentTime || 0;
+    const durSec = videoEl.duration || movie.duration_sec || 0;
+    if (nowSec > 2 && (force || Math.abs(nowSec - lastSaved) >= 10)) {
+      lastSaved = nowSec;
+      saveMovieWatchProgress(movie.id, nowSec, durSec, authHeaders).catch(() => {});
+    }
+  };
+
+  const onTimeUpdate = () => persist(false);
+  const onPause = () => persist(true);
+  const onEnded = () => persist(true);
+
+  videoEl.addEventListener("loadedmetadata", onLoadedMetadata);
+  videoEl.addEventListener("timeupdate", onTimeUpdate);
+  videoEl.addEventListener("pause", onPause);
+  videoEl.addEventListener("ended", onEnded);
+
+  return () => {
+    persist(true);
+    videoEl.removeEventListener("loadedmetadata", onLoadedMetadata);
+    videoEl.removeEventListener("timeupdate", onTimeUpdate);
+    videoEl.removeEventListener("pause", onPause);
+    videoEl.removeEventListener("ended", onEnded);
+  };
+}
+
+export { CinemaView };
+export type { CinemaItem, MovieMetadata };
