@@ -1,3 +1,6 @@
+import { PhotosTimelineView, PhotoTimelineItem } from "./components/PhotosTimelineView";
+import { VaultLockView } from "./components/VaultLockView";
+import { generateImageThumbnail } from "./lib/mediaThumb";
 import { CinemaView, CinemaItem } from "./components/CinemaView";
 import { MovieMetadata } from "./lib/tmdb";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -1363,3 +1366,12 @@ export function attachVideoResumeTracker(
 
 export { CinemaView };
 export type { CinemaItem, MovieMetadata };
+
+// === TeleCloud v3 Step 3 Photos & Vault Connection ===
+export async function preparePhotoUploadWithThumb(file: File) {
+  const thumb_b64 = await generateImageThumbnail(file, 320, 0.65);
+  return { file, thumb_b64 };
+}
+
+export { PhotosTimelineView, VaultLockView };
+export type { PhotoTimelineItem };

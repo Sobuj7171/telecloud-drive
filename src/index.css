@@ -879,3 +879,82 @@ html, body {
     font-size: 18px;
   }
 }
+
+/* === TeleCloud v3 Photos Timeline & Vault Lock UI === */
+.photos-timeline-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.photos-timeline-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.photos-search {
+  flex: 1;
+  min-width: 180px;
+}
+.photos-group-title {
+  margin: 0 0 10px;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+.photos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
+  gap: 8px;
+}
+.photos-tile {
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: var(--glass-border);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--glass-bg);
+  cursor: pointer;
+}
+.photos-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.photos-tile-fallback {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+}
+.vault-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+  gap: 10px;
+}
+.vault-pill {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--mint-dark);
+  color: var(--mint);
+}
+.vault-lock-card {
+  max-width: 420px;
+  padding: 22px;
+}
+.vault-pin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+.vault-error {
+  color: #FF453A;
+  font-size: 13px;
+}
