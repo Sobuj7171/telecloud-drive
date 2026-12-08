@@ -1486,3 +1486,26 @@ export const TeleCloudV3Section: React.FC<TeleCloudV3SectionProps> = ({
     </VaultLockView>
   );
 };
+
+// === TeleCloud v3 Sidebar & Tab Renderer ===
+export type TeleCloudTabKey =
+  | "drive"
+  | "photos"
+  | "albums"
+  | "vault"
+  | "cinema"
+  | "favorites"
+  | "trash"
+  | "activity"
+  | "settings";
+
+export const TELECLOUD_NAV_ITEMS: Array<{ key: TeleCloudTabKey; label: string; icon: string }> = [
+  { key: "drive", label: "ড্রাইভ", icon: "🗂️" },
+  { key: "photos", label: "গ্যালারি", icon: "🖼️" },
+  { key: "albums", label: "অ্যালবাম", icon: "📚" },
+  { key: "cinema", label: "সিনেমা", icon: "🎬" },
+  { key: "vault", label: "প্রাইভেট ভল্ট", icon: "🔒" },
+  { key: "favorites", label: "ফেভারিট", icon: "⭐" },
+  { key: "trash", label: "ট্র্যাশ", icon: "🗑️" },
+  { key: "activity", label: "অ্যাক্টিভিটি", icon: "📈" },
+];
