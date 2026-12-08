@@ -14,8 +14,8 @@ export default defineConfig({
         name: "TeleCloud — End-to-End Encrypted Cloud",
         short_name: "TeleCloud",
         description: "End-to-end encrypted personal drive backed up to your Telegram Saved Messages",
-        theme_color: "#2435AD",
-        background_color: "#F5F7FC",
+        theme_color: "#0062FF",
+        background_color: "#F3F7FF",
         display: "standalone",
         start_url: "./",
         icons: [
