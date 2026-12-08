@@ -61,14 +61,18 @@ export const CinemaView: React.FC<CinemaViewProps> = ({
   const continueWatching = useMemo(
     () =>
       movies.filter(
-        (m) => (m.watched_sec || 0) > 10 && (!m.duration_sec || (m.watched_sec || 0) < m.duration_sec * 0.96)
+        (m) =>
+          (m.watched_sec || 0) > 10 &&
+          (!m.duration_sec || (m.watched_sec || 0) < m.duration_sec * 0.96)
       ),
     [movies]
   );
 
   const filteredMovies = useMemo(() => {
     if (selectedGenre === "All") return movies;
-    return movies.filter((m) => (m.genre || "").toLowerCase() === selectedGenre.toLowerCase());
+    return movies.filter(
+      (m) => (m.genre || "").toLowerCase() === selectedGenre.toLowerCase()
+    );
   }, [movies, selectedGenre]);
 
   const heroMovie = continueWatching[0] || filteredMovies[0] || movies[0];
@@ -159,9 +163,10 @@ export const CinemaView: React.FC<CinemaViewProps> = ({
         <div
           className="cinema-hero"
           style={{
-            backgroundImage: heroMovie.backdrop_url || heroMovie.poster_url
-              ? `linear-gradient(90deg, rgba(7,11,24,0.94) 0%, rgba(7,11,24,0.65) 55%, rgba(7,11,24,0.25) 100%), url(${heroMovie.backdrop_url || heroMovie.poster_url})`
-              : "linear-gradient(135deg, #0B2A8F 0%, #071336 65%, #1D1238 100%)",
+            backgroundImage:
+              heroMovie.backdrop_url || heroMovie.poster_url
+                ? `linear-gradient(90deg, rgba(7,11,24,0.94) 0%, rgba(7,11,24,0.65) 55%, rgba(7,11,24,0.25) 100%), url(${heroMovie.backdrop_url || heroMovie.poster_url})`
+                : "linear-gradient(135deg, #0B2A8F 0%, #071336 65%, #1D1238 100%)",
           }}
         >
           <div className="cinema-hero-content">
@@ -212,183 +217,56 @@ export const CinemaView: React.FC<CinemaViewProps> = ({
                   <div className="cinema-poster-wrap">
                     {movie.poster_url || movie.backdrop_url ? (
                       <img src={movie.poster_url || movie.backdrop_url} alt={movie.name} loading="lazy" />
-                    
+                    ) : (
+                      <div className="cinema-poster-fallback">🎬</div>
+                    )}
+                    <div className="cinema-progress-track">
+                      <div className="cinema-progress-fill" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                  <div className="cinema-card-title">{movie.name}</div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
-cd ~/telecloud-drive
-cat << 'EOF' > add-cinema-css.mjs
-import fs from "node:fs";
-
-const cinemaCss = `
-/* === TeleCloud v3 Cinema (Netflix) Liquid Glass UI === */
-.cinema-shell {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-.cinema-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-}
-.cinema-genres, .cinema-actions, .cinema-hero-btns, .cinema-key-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-.cinema-genres .secondary-button.active {
-  background: var(--mint);
-  color: var(--mint-ink);
-}
-.cinema-key-box {
-  padding: 16px;
-}
-.cinema-key-row .text-input {
-  flex: 1;
-  min-width: 180px;
-}
-.cinema-inline-toast {
-  position: static;
-  transform: none;
-  align-self: flex-start;
-}
-.cinema-hero {
-  position: relative;
-  min-height: 250px;
-  border-radius: 24px;
-  background-size: cover;
-  background-position: center;
-  border: var(--glass-border);
-  box-shadow: var(--glass-shadow);
-  overflow: hidden;
-  display: flex;
-  align-items: flex-end;
-}
-.cinema-hero-content {
-  padding: 24px;
-  max-width: 620px;
-  color: #FFFFFF;
-}
-.cinema-badge {
-  display: inline-block;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(255, 94, 26, 0.88);
-  margin-bottom: 10px;
-}
-.cinema-hero-content h2 {
-  margin: 0 0 6px;
-  font-size: 24px;
-  line-height: 1.25;
-}
-.cinema-meta-line {
-  margin: 0 0 8px;
-  font-size: 13px;
-  opacity: 0.88;
-}
-.cinema-overview {
-  margin: 0 0 14px;
-  font-size: 13.5px;
-  line-height: 1.5;
-  opacity: 0.9;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.cinema-section h3 {
-  margin: 0 0 12px;
-  font-size: 17px;
-}
-.cinema-row {
-  display: flex;
-  gap: 14px;
-  overflow-x: auto;
-  padding-bottom: 8px;
-}
-.cinema-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
-  gap: 14px;
-}
-.cinema-card {
-  min-width: 145px;
-  max-width: 210px;
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: var(--glass-border);
-  border-radius: 18px;
-  overflow: hidden;
-  box-shadow: var(--glass-shadow);
-  cursor: pointer;
-  transition: transform 0.25s var(--spring);
-}
-.cinema-card:hover {
-  transform: translateY(-3px);
-}
-.cinema-poster-wrap {
-  position: relative;
-  aspect-ratio: 2 / 3;
-  background: rgba(12, 20, 44, 0.25);
-  overflow: hidden;
-}
-.cinema-poster-wrap img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.cinema-poster-fallback {
-  width: 100%;
-  height: 100%;
-  display: grid;
-  place-items: center;
-  font-size: 36px;
-}
-.cinema-progress-track {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 4px;
-  background: rgba(255, 255, 255, 0.25);
-}
-.cinema-progress-fill {
-  height: 100%;
-  background: #FF5E1A;
-}
-.cinema-card-body {
-  padding: 10px;
-}
-.cinema-card-title {
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.cinema-card-sub {
-  margin-top: 6px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 12px;
-  color: var(--ink-2);
-}
-`;
-
-let css = fs.readFileSync("src/index.css", "utf8");
-const marker = "/* === TeleCloud v3 Cinema (Netflix) Liquid Glass UI === */";
-if (css.includes(marker)) {
-  css = css.slice(0, css.indexOf(marker)).trimEnd() + "\n" + cinemaCss;
-} else {
-  css = css.trimEnd() + "\n" + cinemaCss;
-}
-fs.writeFileSync("src/index.css", css, "utf8");
-console.log("Added Cinema CSS to src/index.css");
+      {filteredMovies.length > 0 && (
+        <div className="cinema-section">
+          <h3>{selectedGenre === "All" ? "সব মুভি ও সিরিজ" : selectedGenre}</h3>
+          <div className="cinema-grid">
+            {filteredMovies.map((movie) => (
+              <div key={movie.id} className="cinema-card">
+                <div className="cinema-poster-wrap" onClick={() => onPlayMovie(movie)}>
+                  {movie.poster_url || movie.backdrop_url ? (
+                    <img src={movie.poster_url || movie.backdrop_url} alt={movie.name} loading="lazy" />
+                  ) : (
+                    <div className="cinema-poster-fallback">🎬</div>
+                  )}
+                </div>
+                <div className="cinema-card-body">
+                  <div className="cinema-card-title" onClick={() => onPlayMovie(movie)}>
+                    {movie.name}
+                  </div>
+                  <div className="cinema-card-sub">
+                    <span>{movie.rating ? `★ ${movie.rating}` : "Video"}</span>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      disabled={syncingId === movie.id}
+                      onClick={() => handleAutoFetchMeta(movie)}
+                      title="TMDB থেকে পোস্টার ও তথ্য আনুন"
+                    >
+                      {syncingId === movie.id ? "⏳" : "✨"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+};
