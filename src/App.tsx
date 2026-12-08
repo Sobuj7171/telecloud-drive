@@ -25,6 +25,7 @@ const navItems: { id: ViewName; label: string; icon: typeof HardDrive }[] = [
   { id: "gallery", label: "গ্যালারি", icon: GalleryVerticalEnd },
   { id: "albums", label: "অ্যালবাম", icon: AlbumIcon },
   { id: "vault", label: "প্রাইভেট ভল্ট", icon: LockKeyhole },
+  /* TELECLOUD_CINEMA_MENU_INJECTED */ { key: "cinema", label: "সিনেমা", icon: "🎬" },
   { id: "favorites", label: "ফেভারিট", icon: Star },
   { id: "trash", label: "ট্র্যাশ", icon: Trash2 },
   { id: "activity", label: "অ্যাক্টিভিটি", icon: ActivityIcon },
