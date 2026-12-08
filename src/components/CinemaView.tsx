@@ -270,3 +270,5 @@ export const CinemaView: React.FC<CinemaViewProps> = ({
     </section>
   );
 };
+
+export type { MovieMetadata };

@@ -1512,8 +1512,6 @@ export const TELECLOUD_NAV_ITEMS: Array<{ key: TeleCloudTabKey; label: string; i
 
 // === TeleCloud v3 Live Cinema JSX Wire ===
 import React, { useEffect } from "react";
-import { CinemaView } from "./components/CinemaView";
-import type { CinemaItem, MovieMetadata } from "./components/CinemaView";
 
 export interface LiveCinemaTabProps {
   activeTab: string;
