@@ -834,6 +834,37 @@ export default {
 
 // === TeleCloud v3 Spaces, Cinema Progress & Vault API ===
 async function handleV3Routes(request, env, url, user) {
+
+  // Phase 2: Shareable links with expiry & optional password
+  if (url.pathname === "/api/shares" && request.method === "POST" && user) {
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS file_shares (token TEXT PRIMARY KEY, file_id TEXT NOT NULL, user_id TEXT NOT NULL, password TEXT, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL)"
+    ).run();
+    const body = await request.json();
+    const token = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+    const hours = Math.max(1, Math.min(720, Number(body.expiresHours) || 24));
+    const expiresAt = Date.now() + hours * 3600 * 1000;
+    await env.DB.prepare(
+      "INSERT INTO file_shares (token, file_id, user_id, password, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+    ).bind(token, body.fileId, user.id, body.password || null, expiresAt, Date.now()).run();
+    return new Response(JSON.stringify({ token, url: url.origin + "/api/shares/" + token, expiresAt }), {
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+  if (url.pathname.startsWith("/api/shares/") && request.method === "GET") {
+    const token = url.pathname.split("/").pop();
+    const row = await env.DB.prepare("SELECT * FROM file_shares WHERE token = ?").bind(token).first();
+    if (!row || Date.now() > Number(row.expires_at)) {
+      return new Response("লিংকটির মেয়াদ শেষ অথবা পাওয়া যায়নি।", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    }
+    const providedPass = url.searchParams.get("p") || "";
+    if (row.password && row.password !== providedPass) {
+      const html = `<!doctype html><html><body style="font-family:sans-serif;background:#0f172a;color:#fff;display:flex;height:100vh;align-items:center;justify-content:center;margin:0"><form method="GET" style="background:#1e293b;padding:24px;border-radius:12px;width:300px"><h3 style="margin-top:0">পাসওয়ার্ড দিন</h3><input name="p" type="password" placeholder="পাসওয়ার্ড" required style="width:100%;padding:8px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#fff;box-sizing:border-box;margin-bottom:12px"/><button type="submit" style="width:100%;padding:9px;background:#2563eb;color:#fff;border:none;border-radius:6px;cursor:pointer">খুলুন</button></form></body></html>`;
+      return new Response(html, { status: 401, headers: { "Content-Type": "text/html; charset=utf-8" } });
+    }
+    return Response.redirect(url.origin + "/api/files/" + row.file_id + "/download?inline=1", 302);
+  }
+
   const path = url.pathname;
   const method = request.method.toUpperCase();
 

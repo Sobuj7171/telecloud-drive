@@ -8,6 +8,8 @@ import {
   Star, RotateCcw, KeyRound, Pencil, FolderInput, Film,
 } from "lucide-react";
 import Login from "./components/Login";
+import { filterFilesByCategory, findDuplicateFiles, type SmartFilterType } from "./lib/drivePro";
+import ShareLinkModal from "./components/ShareLinkModal";
 import CinemaProPlayer from "./components/CinemaProPlayer";
 import { getSavedView, usePersistentNavigation, usePullToRefresh } from "./hooks/useMobileUX";
 import Modal from "./components/Modal";
@@ -112,6 +114,9 @@ export default function App() {
   const ALL_VIEWS = ["drive", "gallery", "albums", "vault", "cinema", "favorites", "trash", "activity", "settings"] as const;
   const [view, setView] = useState<ViewName>(() => getSavedView("drive", ALL_VIEWS as unknown as ViewName[]));
   const [cinemaPlayer, setCinemaPlayer] = useState<{ id: string; title: string; url: string } | null>(null);
+  const [smartFilter, setSmartFilter] = useState<SmartFilterType>("all");
+  const [showDuplicates, setShowDuplicates] = useState(false);
+  const [shareTarget, setShareTarget] = useState<{ id: string; name: string } | null>(null);
   usePersistentNavigation(view, setView, "drive", ALL_VIEWS as unknown as ViewName[]);
   usePullToRefresh(() => refreshDrive());
   const [folders, setFolders] = useState<FolderType[]>([]);
@@ -1066,6 +1071,84 @@ export default function App() {
               streamUrl={cinemaPlayer.url}
               onClose={() => setCinemaPlayer(null)}
             />
+          )}
+          {/* PHASE2_MODALS */}
+          {(view === "drive" || view === "gallery") && (
+            <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", padding: "8px 12px", alignItems: "center" }}>
+              {(["all", "image", "video", "pdf", "apk", "audio", "doc"] as SmartFilterType[]).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSmartFilter(cat)}
+                  style={{
+                    padding: "4px 10px",
+                    borderRadius: "999px",
+                    fontSize: "12px",
+                    border: "1px solid #334155",
+                    background: smartFilter === cat ? "#2563eb" : "#1e293b",
+                    color: "#fff",
+                    cursor: "pointer",
+                  }}
+                >
+                  {cat === "all" ? "সব" : cat.toUpperCase()} ({filterFilesByCategory(files, cat).length})
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setShowDuplicates(true)}
+                style={{
+                  padding: "4px 10px",
+                  borderRadius: "999px",
+                  fontSize: "12px",
+                  border: "1px solid #ea580c",
+                  background: "rgba(234,88,12,0.15)",
+                  color: "#fb923c",
+                  cursor: "pointer",
+                }}
+              >
+                ডুপ্লিকেট ({findDuplicateFiles(files).length})
+              </button>
+              {files[0] && (
+                <button
+                  type="button"
+                  onClick={() => setShareTarget({ id: files[0].id, name: files[0].name })}
+                  style={{
+                    padding: "4px 10px",
+                    borderRadius: "999px",
+                    fontSize: "12px",
+                    border: "1px solid #16a34a",
+                    background: "rgba(22,163,74,0.15)",
+                    color: "#4ade80",
+                    cursor: "pointer",
+                  }}
+                >
+                  শেয়ার লিংক
+                </button>
+              )}
+            </div>
+          )}
+          {showDuplicates && (
+            <div style={{ position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,0.75)", display: "flex", alignItems: "center", justifyContent: "center", padding: "16px" }}>
+              <div style={{ width: "100%", maxWidth: "460px", maxHeight: "80vh", overflowY: "auto", background: "#0f172a", color: "#fff", borderRadius: "14px", padding: "18px", border: "1px solid #1e293b" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+                  <h3 style={{ margin: 0, fontSize: "16px" }}>ডুপ্লিকেট ফাইল ({findDuplicateFiles(files).length} গ্রুপ)</h3>
+                  <button type="button" onClick={() => setShowDuplicates(false)} style={{ background: "transparent", color: "#94a3b8", border: "none", fontSize: "18px", cursor: "pointer" }}>✕</button>
+                </div>
+                {findDuplicateFiles(files).length === 0 ? (
+                  <p style={{ color: "#94a3b8", fontSize: "13px" }}>কোনো ডুপ্লিকেট ফাইল পাওয়া যায়নি।</p>
+                ) : (
+                  findDuplicateFiles(files).map((grp) => (
+                    <div key={grp.key} style={{ padding: "10px", background: "#1e293b", borderRadius: "8px", marginBottom: "8px", fontSize: "13px" }}>
+                      <div style={{ fontWeight: 600 }}>{grp.name}</div>
+                      <div style={{ color: "#94a3b8", fontSize: "12px" }}>{grp.items.length}টি কপি • নষ্ট স্পেস: {formatBytes(grp.wastedBytes)}</div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+          {shareTarget && (
+            <ShareLinkModal fileId={shareTarget.id} fileName={shareTarget.name} onClose={() => setShareTarget(null)} />
           )}
           {view === "settings" && (
             <div className="settings-layout">
