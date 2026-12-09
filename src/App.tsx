@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import Login from "./components/Login";
 import VaultProSettings from "./components/VaultProSettings";
+import AutomationProSettings from "./components/AutomationProSettings";
 import { filterFilesByCategory, findDuplicateFiles, type SmartFilterType } from "./lib/drivePro";
 import ShareLinkModal from "./components/ShareLinkModal";
 import CinemaProPlayer from "./components/CinemaProPlayer";
@@ -1154,6 +1155,7 @@ export default function App() {
           {view === "settings" && (
             <>
               <VaultProSettings />
+              <AutomationProSettings />
             <div className="settings-layout">
               <Suspense fallback={<section className="settings-section"><LoaderCircle className="spin" size={24} /></section>}>
                 <TelegramSettings identity={identity} onIdentity={setIdentity} notify={notify} />

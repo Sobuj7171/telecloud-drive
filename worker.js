@@ -835,6 +835,39 @@ export default {
 // === TeleCloud v3 Spaces, Cinema Progress & Vault API ===
 async function handleV3Routes(request, env, url, user) {
 
+  // Phase 4: Telegram Bot Direct Upload Webhook
+  if (url.pathname === "/api/telegram/webhook" && request.method === "POST") {
+    try {
+      const update = await request.json();
+      const msg = update.message || update.channel_post;
+      if (msg) {
+        const doc = msg.document || msg.video || msg.audio || (Array.isArray(msg.photo) ? msg.photo[msg.photo.length - 1] : null);
+        if (doc && doc.file_id) {
+          await env.DB.prepare(
+            "CREATE TABLE IF NOT EXISTS telegram_inbox (id TEXT PRIMARY KEY, chat_id TEXT, file_id TEXT NOT NULL, file_name TEXT, mime_type TEXT, size_bytes INTEGER, created_at INTEGER NOT NULL)"
+          ).run();
+          const fileName = doc.file_name || (msg.video ? `video_${Date.now()}.mp4` : msg.photo ? `photo_${Date.now()}.jpg` : `file_${Date.now()}`);
+          const mimeType = doc.mime_type || (msg.video ? "video/mp4" : msg.photo ? "image/jpeg" : "application/octet-stream");
+          await env.DB.prepare(
+            "INSERT INTO telegram_inbox (id, chat_id, file_id, file_name, mime_type, size_bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+          ).bind(
+            crypto.randomUUID(),
+            String(msg.chat?.id || ""),
+            doc.file_id,
+            fileName,
+            mimeType,
+            Number(doc.file_size || 0),
+            Date.now()
+          ).run();
+        }
+      }
+      return new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json" } });
+    } catch (err) {
+      return new Response(JSON.stringify({ ok: false, error: String(err) }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+  }
+
+
   // Phase 2: Shareable links with expiry & optional password
   if (url.pathname === "/api/shares" && request.method === "POST" && user) {
     await env.DB.prepare(
