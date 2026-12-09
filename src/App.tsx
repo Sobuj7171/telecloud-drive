@@ -12,6 +12,7 @@ import VaultProSettings from "./components/VaultProSettings";
 import AutomationProSettings from "./components/AutomationProSettings";
 import { filterFilesByCategory, findDuplicateFiles, type SmartFilterType } from "./lib/drivePro";
 import ShareLinkModal from "./components/ShareLinkModal";
+import GalleryAutoSync from "./components/GalleryAutoSync";
 import FileActionSheet, { UploadedBadge } from "./components/FileActionSheet";
 import { fetchDrivePage } from "./lib/drivePagination";
 import CinemaProPlayer from "./components/CinemaProPlayer";
@@ -1105,6 +1106,9 @@ export default function App() {
               streamUrl={cinemaPlayer.url}
               onClose={() => setCinemaPlayer(null)}
             />
+          )}
+          {view === "gallery" && (
+            <GalleryAutoSync onUploadMedia={(mediaFiles) => (uploadFiles)(mediaFiles)} />
           )}
           {/* TELEFY_V4_UI */}
           {(view === "drive" || view === "gallery" || view === "favorites" || view === "vault") && (
