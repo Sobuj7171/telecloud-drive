@@ -1,5 +1,14 @@
 export type Role = "admin" | "customer";
-export type ViewName = "drive" | "gallery" | "albums" | "vault" | "favorites" | "trash" | "activity" | "settings" | "cinema";
+export type ViewName =
+  | "drive"
+  | "gallery"
+  | "albums"
+  | "vault"
+  | "cinema"
+  | "favorites"
+  | "trash"
+  | "activity"
+  | "settings";
 
 export interface User {
   id: string;
@@ -14,6 +23,7 @@ export interface User {
 export interface Folder {
   id: string;
   user_id: string;
+  parent_id?: string | null;
   name: string;
   color: string;
   is_vault: number;
@@ -32,9 +42,46 @@ export interface CloudFile {
   is_encrypted: number;
   enc_iv?: string | null;
   enc_salt?: string | null;
+  enc_meta?: string | null;
+  enc_meta_iv?: string | null;
+  thumb_b64?: string | null;
+  total_chunks?: number;
   is_favorite?: number;
   deleted_at?: number | null;
   created_at: number;
+}
+
+export interface DecryptedVaultMeta {
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export interface VaultKeyRecord {
+  pinWrappedMvk: string;
+  pinSalt: string;
+  recoveryWrappedMvk: string;
+  recoverySalt: string;
+  kdfIterations: number;
+  updatedAt?: number;
+}
+
+export interface PublicShareRecord {
+  token: string;
+  fileId: string;
+  shareUrl: string;
+  hasPassword: boolean;
+  expiresAt: number | null;
+  downloadCount: number;
+  createdAt: number;
+}
+
+export interface DrivePageResponse {
+  ok: true;
+  folders: Folder[];
+  files: CloudFile[];
+  nextCursor: string | null;
+  hasMore: boolean;
 }
 
 export interface DriveStats {

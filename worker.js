@@ -1,3 +1,4 @@
+import { handlePublicShareRoutes, handleTelefyApiRoutes } from "./worker-telefy-addons.js";
 ﻿const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8" };
 const LOGIN_ID = /^[a-zA-Z0-9_.@-]{3,64}$/;
 
@@ -50,7 +51,7 @@ function cors(request, env) {
   const allowed = String(env.APP_ORIGINS || "").split(",").map((item) => item.trim()).filter(Boolean);
   const headers = {
     "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type,Authorization",
+    "Access-Control-Allow-Headers": "Content-Type,Authorization,Range",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
   };
@@ -420,6 +421,8 @@ async function api(request, env) {
   if (!auth) return reply(request, env, { ok: false, error: "সেশন শেষ হয়েছে। আবার লগইন করুন।" }, 401);
   const { user, tokenHash } = auth;
   const userId = user.id;
+  const telefyRes = await handleTelefyApiRoutes(request, env, url, user, reply, cleanName, activity, cors(request, env));
+  if (telefyRes) return telefyRes;
 
   if (path === "/api/auth/me" && method === "GET") return reply(request, env, { ok: true, user: publicUser(user) });
   if (path === "/api/auth/logout" && method === "POST") {
@@ -810,11 +813,15 @@ export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(request, env) });
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/s/")) {
+      const shareRes = await handlePublicShareRoutes(request, env, url, cors(request, env));
+      if (shareRes) return shareRes;
+    }
     if (url.pathname.startsWith("/api/")) {
       try {
         if (request.method !== "GET" && request.method !== "HEAD") {
           const length = Number(request.headers.get("Content-Length") || 0);
-          if (length > 32768) return reply(request, env, { ok: false, error: "Request অনেক বড়" }, 413);
+          if (length > 262144) return reply(request, env, { ok: false, error: "Request অনেক বড়" }, 413);
         }
         return await api(request, env);
       } catch (error) {
