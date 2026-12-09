@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ImagePlus, Pause, Play, Wifi } from "lucide-react";
+import {
+  isNativeAndroidGallery,
+  listNativeGalleryMedia,
+  nativeMediaToFile,
+  requestNativeGalleryPermission,
+} from "../lib/nativeGallery";
 
 const SYNCED_MEDIA_KEY = "telecloud_gallery_synced_media_v1";
 const GALLERY_WIFI_KEY = "telecloud_gallery_wifi_only_v1";
+const NATIVE_AUTO_KEY = "telecloud_native_gallery_auto_v1";
 
 const MEDIA_EXT_RE = /\.(jpe?g|png|webp|gif|heic|heif|avif|mp4|mov|mkv|webm|m4v|3gp)$/i;
+const MAX_NATIVE_FILE_BYTES = 45 * 1024 * 1024; // 45 MB safe bridge limit per file
 
 type GalleryDirHandle = {
   readonly name: string;
@@ -51,11 +59,18 @@ function isWifiReady(wifiOnly: boolean): boolean {
 }
 
 export default function GalleryAutoSync({ onUploadMedia }: GalleryAutoSyncProps) {
-  const [autoRunning, setAutoRunning] = useState(false);
+  const nativeMode = isNativeAndroidGallery();
+  const [autoRunning, setAutoRunning] = useState(
+    () => nativeMode && localStorage.getItem(NATIVE_AUTO_KEY) === "1",
+  );
   const [wifiOnly, setWifiOnly] = useState(() => localStorage.getItem(GALLERY_WIFI_KEY) !== "0");
-  const [folderLabel, setFolderLabel] = useState("");
+  const [folderLabel, setFolderLabel] = useState(nativeMode ? "ফোন গ্যালারি (অটো)" : "");
   const [uploadedCount, setUploadedCount] = useState(0);
-  const [statusText, setStatusText] = useState("ফোনের শুধু ছবি ও ভিডিও অটো-ব্যাকআপ হবে");
+  const [statusText, setStatusText] = useState(
+    nativeMode
+      ? "ফোল্ডার ছাড়াই ফোনের সব নতুন ছবি ও ভিডিও অটো-ব্যাকআপ হবে"
+      : "ফোনের শুধু ছবি ও ভিডিও অটো-ব্যাকআপ হবে",
+  );
 
   const dirRef = useRef<GalleryDirHandle | null>(null);
   const syncedRef = useRef<Set<string>>(loadSyncedSet());
@@ -100,7 +115,46 @@ export default function GalleryAutoSync({ onUploadMedia }: GalleryAutoSyncProps)
     [onUploadMedia, wifiOnly],
   );
 
-  const scanGalleryFolder = useCallback(async () => {
+  const scanNativeMediaStore = useCallback(async () => {
+    if (busyRef.current) return;
+    if (!isWifiReady(wifiOnly)) {
+      setStatusText("Wi-Fi-এর অপেক্ষায় আছে...");
+      return;
+    }
+
+    busyRef.current = true;
+    try {
+      const items = await listNativeGalleryMedia(25, 0);
+      const freshItems = items.filter((item) => {
+        if (item.size <= 0 || item.size > MAX_NATIVE_FILE_BYTES) return false;
+        const sig = `native:${item.id}:${item.size}:${item.dateModified}`;
+        return !syncedRef.current.has(sig);
+      });
+
+      if (freshItems.length === 0) {
+        setStatusText("সব ছবি ও ভিডিও ব্যাকআপ করা আছে");
+        return;
+      }
+
+      let done = 0;
+      for (const item of freshItems) {
+        setStatusText(`ব্যাকআপ হচ্ছে (${done + 1}/${freshItems.length}): ${item.name}`);
+        const file = await nativeMediaToFile(item);
+        await onUploadMedia([file]);
+        syncedRef.current.add(`native:${item.id}:${item.size}:${item.dateModified}`);
+        saveSyncedSet(syncedRef.current);
+        done += 1;
+        setUploadedCount((c) => c + 1);
+      }
+      setStatusText(`${done}টি নতুন ছবি/ভিডিও অটো-ব্যাকআপ সম্পন্ন`);
+    } catch (err) {
+      setStatusText(err instanceof Error ? err.message : "গ্যালারি সিংকে সমস্যা হয়েছে");
+    } finally {
+      busyRef.current = false;
+    }
+  }, [onUploadMedia, wifiOnly]);
+
+  const scanWebFolder = useCallback(async () => {
     if (!dirRef.current || busyRef.current) return;
     const collected: File[] = [];
 
@@ -129,17 +183,36 @@ export default function GalleryAutoSync({ onUploadMedia }: GalleryAutoSyncProps)
 
   useEffect(() => {
     if (!autoRunning) return;
-    void scanGalleryFolder();
-    const timer = window.setInterval(() => {
-      void scanGalleryFolder();
-    }, 30000);
+    const runScan = () => {
+      if (nativeMode) {
+        void scanNativeMediaStore();
+      } else {
+        void scanWebFolder();
+      }
+    };
+    runScan();
+    const timer = window.setInterval(runScan, 30000);
     return () => window.clearInterval(timer);
-  }, [autoRunning, scanGalleryFolder]);
+  }, [autoRunning, nativeMode, scanNativeMediaStore, scanWebFolder]);
 
   const handleToggleAutoSync = async () => {
     if (autoRunning) {
       setAutoRunning(false);
+      if (nativeMode) localStorage.setItem(NATIVE_AUTO_KEY, "0");
       setStatusText("অটো গ্যালারি ব্যাকআপ বিরতিতে আছে");
+      return;
+    }
+
+    if (nativeMode) {
+      const granted = await requestNativeGalleryPermission();
+      if (!granted) {
+        setStatusText("ছবি ও ভিডিও অ্যাক্সেসের পারমিশন দেওয়া হয়নি");
+        return;
+      }
+      localStorage.setItem(NATIVE_AUTO_KEY, "1");
+      setFolderLabel("ফোন গ্যালারি (অটো)");
+      setAutoRunning(true);
+      setStatusText("ফোনের নতুন ছবি ও ভিডিও খোঁজা হচ্ছে...");
       return;
     }
 
