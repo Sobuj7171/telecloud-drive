@@ -12,6 +12,8 @@ import VaultProSettings from "./components/VaultProSettings";
 import AutomationProSettings from "./components/AutomationProSettings";
 import { filterFilesByCategory, findDuplicateFiles, type SmartFilterType } from "./lib/drivePro";
 import ShareLinkModal from "./components/ShareLinkModal";
+import FileActionSheet, { UploadedBadge } from "./components/FileActionSheet";
+import { fetchDrivePage } from "./lib/drivePagination";
 import CinemaProPlayer from "./components/CinemaProPlayer";
 import { getSavedView, usePersistentNavigation, usePullToRefresh } from "./hooks/useMobileUX";
 import Modal from "./components/Modal";
@@ -119,6 +121,36 @@ export default function App() {
   const [smartFilter, setSmartFilter] = useState<SmartFilterType>("all");
   const [showDuplicates, setShowDuplicates] = useState(false);
   const [shareTarget, setShareTarget] = useState<{ id: string; name: string } | null>(null);
+  const [actionFile, setActionFile] = useState<(typeof files)[number] | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMoreFiles, setHasMoreFiles] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  const handleLoadMoreFiles = async () => {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await fetchDrivePage({
+        vault: view === "vault",
+        trash: view === "trash",
+        favorites: view === "favorites",
+        all: view === "gallery",
+        cursor: nextCursor,
+        limit: 60,
+      });
+      setNextCursor(page.nextCursor);
+      setHasMoreFiles(page.hasMore);
+      if (page.files.length > 0) {
+        setFiles((prev) => {
+          const existing = new Set(prev.map((item) => item.id));
+          const fresh = page.files.filter((item) => !existing.has(item.id));
+          return [...prev, ...fresh];
+        });
+      }
+    } finally {
+      setLoadingMore(false);
+    }
+  };
   usePersistentNavigation(view, setView, "drive", ALL_VIEWS as unknown as ViewName[]);
   usePullToRefresh(() => refreshDrive());
   const [folders, setFolders] = useState<FolderType[]>([]);
@@ -1074,6 +1106,81 @@ export default function App() {
               onClose={() => setCinemaPlayer(null)}
             />
           )}
+          {/* TELEFY_V4_UI */}
+          {(view === "drive" || view === "gallery" || view === "favorites" || view === "vault") && (
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", padding: "4px 12px 10px", alignItems: "center" }}>
+              {files[0] && (
+                <>
+                  <UploadedBadge synced={files[0].tg_message_id > 0} />
+                  <button
+                    type="button"
+                    onClick={() => setActionFile(files[0])}
+                    style={{
+                      padding: "4px 10px",
+                      borderRadius: "999px",
+                      fontSize: "12px",
+                      border: "1px solid #38bdf8",
+                      background: "rgba(56,189,248,0.14)",
+                      color: "#38bdf8",
+                      cursor: "pointer",
+                    }}
+                  >
+                    অ্যাকশন মেনু
+                  </button>
+                </>
+              )}
+              {hasMoreFiles && (
+                <button
+                  type="button"
+                  disabled={loadingMore}
+                  onClick={() => void handleLoadMoreFiles()}
+                  style={{
+                    padding: "4px 12px",
+                    borderRadius: "999px",
+                    fontSize: "12px",
+                    border: "1px solid #475569",
+                    background: "#1e293b",
+                    color: "#e2e8f0",
+                    cursor: "pointer",
+                  }}
+                >
+                  {loadingMore ? "লোড হচ্ছে..." : "আরও পুরনো ফাইল লোড করুন"}
+                </button>
+              )}
+            </div>
+          )}
+          <FileActionSheet
+            file={actionFile}
+            onClose={() => setActionFile(null)}
+            onDownload={(f) => window.open(`/api/files/${f.id}/download`, "_blank")}
+            onShare={(f) => setShareTarget({ id: f.id, name: f.name })}
+            onToggleFavorite={async (f) => {
+              await fetch("/api/files/favorite", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ id: f.id, isFavorite: !f.is_favorite }),
+              });
+            }}
+            onMoveFolder={(f) => {
+              window.alert(`"${f.name}" ফোল্ডারে সরাতে ফোল্ডার মেনু ব্যবহার করুন।`);
+            }}
+            onMoveToVault={(f) => {
+              window.alert(`"${f.name}" ভল্টে সরাতে ভল্ট ট্যাবে আপলোড করুন।`);
+            }}
+            onRename={async (f) => {
+              const next = window.prompt("নতুন নাম লিখুন:", f.name);
+              if (!next || !next.trim()) return;
+              await fetch("/api/files/rename", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ id: f.id, name: next.trim() }),
+              });
+            }}
+            onDelete={async (f) => {
+              if (!window.confirm(`"${f.name}" ট্র্যাশে পাঠাবেন?`)) return;
+              await fetch(`/api/files/${f.id}`, { method: "DELETE" });
+            }}
+          />
           {/* PHASE2_MODALS */}
           {(view === "drive" || view === "gallery") && (
             <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", padding: "8px 12px", alignItems: "center" }}>
