@@ -12,6 +12,7 @@ import VaultProSettings from "./components/VaultProSettings";
 import AutomationProSettings from "./components/AutomationProSettings";
 import { filterFilesByCategory, findDuplicateFiles, type SmartFilterType } from "./lib/drivePro";
 import ShareLinkModal from "./components/ShareLinkModal";
+import { AppLockGate, AppLockSettingsCard } from "./components/AppLockGate";
 import GalleryAutoSync from "./components/GalleryAutoSync";
 import FileActionSheet, { UploadedBadge } from "./components/FileActionSheet";
 import { fetchDrivePage } from "./lib/drivePagination";
@@ -1110,6 +1111,8 @@ export default function App() {
           {view === "gallery" && (
             <GalleryAutoSync onUploadMedia={(mediaFiles) => (uploadFiles)(mediaFiles)} />
           )}
+          <AppLockGate />
+          {view === "settings" && <AppLockSettingsCard />}
           {/* TELEFY_V4_UI */}
           {(view === "drive" || view === "gallery" || view === "favorites" || view === "vault") && (
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", padding: "4px 12px 10px", alignItems: "center" }}>

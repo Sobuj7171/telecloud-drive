@@ -37,6 +37,7 @@ jobs:
           fi
           npx cap sync android
           node scripts/patch-android-gallery.mjs
+          node scripts/patch-android-biometric.mjs
 
       - name: Generate Android Launcher Icons & Splash from Logo
         run: |
