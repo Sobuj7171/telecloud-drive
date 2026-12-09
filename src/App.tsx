@@ -8,6 +8,7 @@ import {
   Star, RotateCcw, KeyRound, Pencil, FolderInput, Film,
 } from "lucide-react";
 import Login from "./components/Login";
+import CinemaProPlayer from "./components/CinemaProPlayer";
 import { getSavedView, usePersistentNavigation, usePullToRefresh } from "./hooks/useMobileUX";
 import Modal from "./components/Modal";
 const TelegramSettings = lazy(() => import("./components/TelegramSettings"));
@@ -110,6 +111,7 @@ export default function App() {
   const [identity, setIdentity] = useState<TelegramIdentity | null>(null);
   const ALL_VIEWS = ["drive", "gallery", "albums", "vault", "cinema", "favorites", "trash", "activity", "settings"] as const;
   const [view, setView] = useState<ViewName>(() => getSavedView("drive", ALL_VIEWS as unknown as ViewName[]));
+  const [cinemaPlayer, setCinemaPlayer] = useState<{ id: string; title: string; url: string } | null>(null);
   usePersistentNavigation(view, setView, "drive", ALL_VIEWS as unknown as ViewName[]);
   usePullToRefresh(() => refreshDrive());
   const [folders, setFolders] = useState<FolderType[]>([]);
@@ -1043,8 +1045,11 @@ export default function App() {
             <CinemaView
               movies={files.filter((f) => f.mime_type?.startsWith("video/") || /\.(mp4|mkv|webm|mov|avi)$/i.test(f.name)) as any}
               onPlayMovie={(movie: any) => {
-                const f = files.find((x) => x.id === movie.id);
-                if (f) openPreview(f);
+                setCinemaPlayer({
+                  id: movie.id,
+                  title: movie.name || "Movie",
+                  url: `/api/files/${movie.id}/download?inline=1`,
+                });
               }}
               onUploadMovieClick={() => {
                 (document.querySelector('input[type="file"]') as HTMLInputElement | null)?.click();
@@ -1052,6 +1057,14 @@ export default function App() {
               onSaveMovieMetadata={async () => {
                 await refreshDrive();
               }}
+            />
+          )}
+          {cinemaPlayer && (
+            <CinemaProPlayer
+              fileId={cinemaPlayer.id}
+              title={cinemaPlayer.title}
+              streamUrl={cinemaPlayer.url}
+              onClose={() => setCinemaPlayer(null)}
             />
           )}
           {view === "settings" && (
