@@ -8,6 +8,7 @@ import {
   Star, RotateCcw, KeyRound, Pencil, FolderInput, Film,
 } from "lucide-react";
 import Login from "./components/Login";
+import VaultProSettings from "./components/VaultProSettings";
 import { filterFilesByCategory, findDuplicateFiles, type SmartFilterType } from "./lib/drivePro";
 import ShareLinkModal from "./components/ShareLinkModal";
 import CinemaProPlayer from "./components/CinemaProPlayer";
@@ -1151,6 +1152,8 @@ export default function App() {
             <ShareLinkModal fileId={shareTarget.id} fileName={shareTarget.name} onClose={() => setShareTarget(null)} />
           )}
           {view === "settings" && (
+            <>
+              <VaultProSettings />
             <div className="settings-layout">
               <Suspense fallback={<section className="settings-section"><LoaderCircle className="spin" size={24} /></section>}>
                 <TelegramSettings identity={identity} onIdentity={setIdentity} notify={notify} />
@@ -1204,6 +1207,7 @@ export default function App() {
                 </div>
               </section>
             </div>
+            </>
           )}
         </div>
       </main>
